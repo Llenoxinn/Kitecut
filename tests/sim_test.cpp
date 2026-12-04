@@ -813,6 +813,15 @@ static void test_rival_hits_cost_hearts() {
     CHECK(s.state().x == x && s.score() == score);           // game over: nothing moves
 }
 
+static void test_safe_time_after_hit() {
+    // two rivals touch the kite in the same step: the safe time means one heart, not two
+    KiteSim s = make_rival_sim(38);
+    s.spawn_rival(960.0f, 540.0f, 0.0f);
+    s.spawn_rival(962.0f, 538.0f, 90.0f);
+    s.step(1.0f / 60.0f, 0.0f);
+    CHECK(s.hearts() == KiteSim::kHearts - 1);
+}
+
 static void test_rival_cuts_tail() {
     KiteSim s = make_rival_sim(36);
     s.set_speed(150.0f);
@@ -872,6 +881,7 @@ int main() {    test_flight();
     test_rivals_spread_over_decoys();
     test_rival_eats_decoy();
     test_rival_hits_cost_hearts();
+    test_safe_time_after_hit();
     test_rival_cuts_tail();
     test_rivals_reset_and_deterministic();
     // Leak check: KiteSim owns the tail LinkedList (later also the gust Queue and pools),
