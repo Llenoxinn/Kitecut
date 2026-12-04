@@ -133,7 +133,7 @@ Powerpuff-style, **no original characters, names or logos**.
 
 **Stretch (only if M4 is done and time remains)**
 - [ ] S1 `HashTable` spatial grid with its own integer hash (no `std::hash`), only if brute-force collision is shown to be the slow part or the demo needs it.
-- [ ] S2 Windows export with the DLL.
+- [ ] S2 Windows export with the DLL. Needs a `target=template_release` build and a `windows.release.x86_64` line in `godot/kitecut.gdextension` (only the debug entry exists now).
 - [ ] S3 Basic sound.
 
 ## 10. Checkable behaviors (done = these are true and observed)
