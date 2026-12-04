@@ -150,12 +150,19 @@ private:
         for (int j = 0; j < rivals_.size(); j++) rivals_.get(j).retarget = 0.0f;
     }
 
-    // Index of the tail ribbon within kTailHitRadius of (x, y), or -1.
+    // Index of the NEAREST tail ribbon within kTailHitRadius of (x, y), or -1.
+    // (Neighbours are 28 px apart, so more than one can be in range.)
     int tail_ribbon_near(float x, float y) const {
+        int best = -1;
+        float best_d = kTailHitRadius;
         for (Tail::Node* p = tail_.list().getHead(); p; p = p->next) {
-            if (dist(p->data.x, p->data.y, x, y) < kTailHitRadius) return p->data.index;
+            const float d = dist(p->data.x, p->data.y, x, y);
+            if (d < best_d) {
+                best_d = d;
+                best = p->data.index;
+            }
         }
-        return -1;
+        return best;
     }
 
     void update_rivals(float dt) {
@@ -364,11 +371,11 @@ public:
     static constexpr float kDecoyValue = 3.0f;          // a decoy looks 3x closer than the kite
     static constexpr int kHearts = 3;
     static constexpr float kInvulnTime = 1.5f;          // safe time after losing a heart
-    static constexpr float kRivalHitRadius = 46.0f;     // rival touches the kite
-    static constexpr float kEatRadius = 36.0f;          // rival grabs a decoy
+    static constexpr float kRivalHitRadius = 64.0f;     // rival touches the kite (both drawn ~67 px to the tip)
+    static constexpr float kEatRadius = 44.0f;          // rival grabs a decoy
     static constexpr float kEatPause = 2.0f;
     static constexpr float kStunPause = 1.0f;           // a rival that hit the kite backs off
-    static constexpr float kTailHitRadius = 26.0f;      // rival touches a tail ribbon
+    static constexpr float kTailHitRadius = 34.0f;      // rival touches a tail ribbon
     static constexpr float kCutCooldown = 0.6f;
 
     // How many rivals should be in the sky `elapsed` seconds into a round.
