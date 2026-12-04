@@ -1,4 +1,4 @@
-﻿# Kite Cut (Godot 4 + C++ GDExtension) â€” Design
+# Kite Cut (Godot 4 + C++ GDExtension) — Design
 
 Status: **approved by Dexter on 2026-12-04**. Building starts at M1.
 Owner: Dexter (`Llenoxinn`), solo. Remote: `https://github.com/Llenoxinn/Kitecut`.
@@ -42,11 +42,11 @@ Online multiplayer, fluid wind particles, unlockable skins, shop upgrades, 3D, B
 
 ```
 godot/            scenes + render-only GDScript  (draws, plays input -> sim)
-  â†“ calls
+  ↓ calls
 gdext/src/        godot-cpp bindings: KiteWorld node (thin; no game rules)
-  â†“ calls
+  ↓ calls
 core/sim/         pure C++17 game logic (no Godot includes): steering, tail, gusts, rivals
-  â†“ uses
+  ↓ uses
 core/dsa/         pure C++17 zero-STL structures (Rule of Five, metrics)
 ```
 
@@ -77,13 +77,13 @@ docs/specs/  kitecut.md
 | `Queue` (ring buffer) | Gust forecast. The spawner always keeps at least 5 queued; the HUD shows the front 3 via a read-only `at(i)`. The front gust is dequeued when it arrives. | `O(1)` | M1 |
 | `VectorList` | Pools for ribbons, decoys and rivals. Despawn uses `swap_remove(i)`. | `O(1)` access, amortized `O(1)` push | M1 |
 | `BinaryHeap` | Rival targeting every 0.25 s: candidates `{decoy or player, cost = distance / value}`; pop the cheapest. | `O(log n)` | M3 |
-| `HashTable` | Spatial grid for collision (cell key â†’ `VectorList` of ids) | `O(1)` avg | **Stretch** (see 9) |
+| `HashTable` | Spatial grid for collision (cell key → `VectorList` of ids) | `O(1)` avg | **Stretch** (see 9) |
 
 ## 6. Gameplay rules (my proposals; numbers are the builder's to tune)
 
-- **Flight.** The kite moves at constant speed along its heading and turns at `turn_speed_deg`, a function of tail length (about 220Â°/s with no tail, down to about 95Â°/s at 12+). The tail is follow-the-leader: each ribbon trails the previous one at a fixed spacing.
+- **Flight.** The kite moves at constant speed along its heading and turns at `turn_speed_deg`, a function of tail length (about 220°/s with no tail, down to about 95°/s at 12+). The tail is follow-the-leader: each ribbon trails the previous one at a fixed spacing.
 - **Gusts.** The front gust applies a sideways shove for about 1.5 s. You must counter it by turning, and a heavy tail can't, so it drifts you.
-- **Score.** Catching a ribbon scores `points Ã— current tail length`. A snip drops your multiplier to the kept length. That is the cost of escaping.
+- **Score.** Catching a ribbon scores `points × current tail length`. A snip drops your multiplier to the kept length. That is the cost of escaping.
 - **Rivals.** 1 at start, 2 after about 45 s, max 3. A rival steers toward its heap-chosen target. Touching a decoy makes it eat the decoy and pause for about 2 s.
 - **Losing.** 3 hearts. A rival touching the kite's head costs a heart. A rival touching your tail cuts it at that link, which is a forced snip. Arena edges and the roofline steer you back with no penalty.
 - **Demo hotkey (debug overlay, F2).** Builds a 14-ribbon tail and spawns two rivals, which are exactly the class demo's starting state.
@@ -120,8 +120,8 @@ Powerpuff-style, **no original characters, names or logos**.
 
 **M3. Playable slice (placeholder shapes)**
 - [x] 3.1 `Tail`: ribbons follow the leader; turn speed depends on length. (`core/sim/Tail.hpp`: LinkedList of ribbons with stored index, 28 px rope, turn factor `max(0.43, 1 - 0.0475 * length)`, `cut_after`/`cut_middle`; wired into `KiteSim`.)
-- [ ] 3.2 Ribbon spawn and pickup; score = points Ã— length.
-- [ ] 3.3 Snip (Space, or click a ribbon) â†’ decoy chain drifts down.
+- [ ] 3.2 Ribbon spawn and pickup; score = points × length.
+- [ ] 3.3 Snip (Space, or click a ribbon) → decoy chain drifts down.
 - [ ] 3.4 `Gusts` queue + HUD strip showing the next 3.
 - [ ] 3.5 Rivals + `BinaryHeap` targeting; decoy distraction; hearts and game over.
 - [ ] 3.6 F2 demo setup and F3 telemetry overlay.
