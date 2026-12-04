@@ -44,6 +44,38 @@ private:
     float spawn_timer_ = 0.0f;
     int score_ = 0;
 
+    VectorList<Floating> decoys_;  // cut-off ribbons tumbling down (bait for rivals)
+    int snips_ = 0;
+
+    // Turn a cut-off chain into falling decoys, one per ribbon. The cut itself was
+    // O(1); this walk is O(k) over the k dropped ribbons. `dropped` frees its own
+    // nodes when it goes out of scope in the caller.
+    int drop_into_decoys(const Tail::List& dropped) {
+        int count = 0;
+        for (Tail::Node* p = dropped.getHead(); p; p = p->next) {
+            Floating d;
+            d.x = p->data.x;
+            d.y = p->data.y;
+            d.vx = rng_.range(-40.0f, 40.0f);
+            d.vy = rng_.range(-30.0f, 10.0f);
+            d.points = p->data.points;
+            decoys_.push_back(d);
+            count++;
+        }
+        if (count > 0) snips_++;
+        return count;
+    }
+
+    void update_decoys(float dt) {
+        for (int i = decoys_.size() - 1; i >= 0; i--) {
+            Floating& d = decoys_.get(i);
+            d.vy += kDecoyGravity * dt;
+            d.x += d.vx * dt;
+            d.y += d.vy * dt;
+            if (has_arena() && d.y > arena_h_ + kDespawnPad) decoys_.removeSwap(i);
+        }
+    }
+
     // A sky ribbon within kCatchRadius of the kite joins the tail and scores
     // points x the new tail length (a long tail multiplies the score).
     void catch_floating() {
@@ -113,6 +145,41 @@ public:
 
     int score() const { return score_; }
 
+    static constexpr float kDecoyGravity = 220.0f;      // decoys fall faster and faster
+    static constexpr float kPickRadius = 30.0f;         // how close a click must be to a tail ribbon
+
+    // Space: cut after the middle ribbon. Returns how many ribbons dropped (0 = nothing cut).
+    int snip() {
+        Tail::List dropped;
+        if (!tail_.cut_middle(dropped)) return 0;
+        return drop_into_decoys(dropped);
+    }
+
+    // Click: cut right after the ribbon at `index` (0 = nearest the kite).
+    int snip_at(int index) {
+        Tail::List dropped;
+        if (!tail_.cut_after(tail_.node_at(index), dropped)) return 0;
+        return drop_into_decoys(dropped);
+    }
+
+    // Index of the tail ribbon nearest (x, y) within kPickRadius, or -1. O(n) walk.
+    int ribbon_at(float x, float y) const {
+        int best = -1;
+        float best_d2 = kPickRadius * kPickRadius;
+        for (Tail::Node* p = tail_.list().getHead(); p; p = p->next) {
+            const float dx = p->data.x - x;
+            const float dy = p->data.y - y;
+            if (dx * dx + dy * dy <= best_d2) {
+                best_d2 = dx * dx + dy * dy;
+                best = p->data.index;
+            }
+        }
+        return best;
+    }
+
+    const VectorList<Floating>& decoys() const { return decoys_; }
+    int snips() const { return snips_; }
+
     void set_seed(std::uint32_t seed) { rng_.set_seed(seed); }
 
     // Put a ribbon in the sky (also used by tests and the F2 demo). Ignored when the pool is full.
@@ -145,6 +212,8 @@ public:
         if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(heading_deg)) return;
         tail_.clear();
         floating_.clear();
+        decoys_.clear();
+        snips_ = 0;
         spawn_timer_ = 0.0f;
         score_ = 0;
         state_.x = x;
@@ -195,6 +264,7 @@ public:
         }
         tail_.follow(tail_anchor_x(), tail_anchor_y());
         update_floating(dt);
+        update_decoys(dt);
         catch_floating();
     }
 
