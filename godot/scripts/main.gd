@@ -8,7 +8,10 @@ const KIND_KITE := 0
 const KIND_TAIL := 1
 const KIND_SKY := 2
 const ARENA := Vector2(1920, 1080)
-const SKY_FLOOR := 820.0          # the kite flies above the rooftops; the sim steers it back here
+# Screen layout, not a game rule: this is where the art draws the rooftops, so the
+# scene tells the sim how big the sky is. The rules for the edge (steer back,
+# hard border) live in C++ (KiteSim::step).
+const SKY_FLOOR := 820.0
 const KITE_SCALE := 1.4
 const RIBBON_SCALE := 1.6
 
