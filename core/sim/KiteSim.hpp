@@ -184,6 +184,15 @@ public:
         state_.heading_deg = heading;
         state_.x = nx;
         state_.y = ny;
+
+        // Hard edge: a heavy tail turns too slowly to escape the margin by steering,
+        // so the kite slides along the arena border instead of leaving it.
+        if (has_arena()) {
+            if (state_.x < 0.0f) state_.x = 0.0f;
+            if (state_.x > arena_w_) state_.x = arena_w_;
+            if (state_.y < 0.0f) state_.y = 0.0f;
+            if (state_.y > arena_h_) state_.y = arena_h_;
+        }
         tail_.follow(tail_anchor_x(), tail_anchor_y());
         update_floating(dt);
         catch_floating();

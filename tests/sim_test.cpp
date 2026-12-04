@@ -548,8 +548,23 @@ static void test_catch_and_score() {
     CHECK(s.score() == 0);
 }
 
-int main() {
-    test_flight();
+static void test_heavy_kite_stays_inside() {
+    // 14 ribbons: turning slows to ~95 deg/s, too slow to escape the edge margin
+    // by steering alone. The arena edge must still hold the kite.
+    KiteSim s = make_sim(260.0f, 220.0f);
+    s.set_arena(1920.0f, 820.0f);
+    s.reset(960.0f, 400.0f, 180.0f);                         // heading straight down at the roofline
+    for (int i = 0; i < 14; ++i) s.add_ribbon(1);
+    bool inside = true;
+    for (int i = 0; i < 1800; ++i) {
+        s.step(1.0f / 60.0f, 0.0f);
+        const auto& st = s.state();
+        inside = inside && st.x >= 0.0f && st.x <= 1920.0f && st.y >= 0.0f && st.y <= 820.0f;
+    }
+    CHECK(inside);
+}
+
+int main() {    test_flight();
     test_steering();
     test_steer_toward();
     test_steer_for_input();
@@ -569,6 +584,7 @@ int main() {
     test_floating_spawn();
     test_floating_despawn_and_reset();
     test_catch_and_score();
+    test_heavy_kite_stays_inside();
     // Leak check: KiteSim owns the tail LinkedList (later also the gust Queue and pools),
     // so every node the tests made must be freed by now.
     CHECK(dsa::live_allocations() == 0);
