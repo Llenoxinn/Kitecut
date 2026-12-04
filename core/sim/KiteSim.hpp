@@ -23,6 +23,9 @@ private:
     float turn_speed_deg_ = 220.0f;  // degrees per second at full steer, with no tail
     Tail tail_;
 
+    float arena_w_ = 0.0f;  // 0 = no arena: free flight (used by the flight tests)
+    float arena_h_ = 0.0f;
+
     static constexpr float kTailAnchorBack = 24.0f;  // the tail hangs this far behind the kite's centre
     static constexpr float kDegToRad = 3.14159265358979323846f / 180.0f;
 
@@ -34,6 +37,20 @@ private:
     }
 
 public:
+    // How close to an arena edge (or the roofline at the bottom) the kite may get
+    // before the arena takes over the steering and turns it back toward the middle.
+    static constexpr float kArenaMargin = 60.0f;
+
+    // The play area, in world units, from (0,0) top-left to (w,h). Bad sizes are ignored.
+    void set_arena(float w, float h) {
+        if (!std::isfinite(w) || !std::isfinite(h) || !(w > 0.0f) || !(h > 0.0f)) return;
+        arena_w_ = w;
+        arena_h_ = h;
+    }
+    bool has_arena() const { return arena_w_ > 0.0f; }
+    float arena_w() const { return arena_w_; }
+    float arena_h() const { return arena_h_; }
+
     // Start a new round: place the kite and drop its whole tail (a fresh, light kite).
     // A reset with any NaN or infinite value is ignored and nothing changes.
     void reset(float x, float y, float heading_deg) {
@@ -62,6 +79,9 @@ public:
         if (steer > 1.0f) steer = 1.0f;
         if (steer < -1.0f) steer = -1.0f;
 
+        // Near an edge, the arena steers back toward the middle (no penalty).
+        if (has_arena() && in_edge_margin()) steer = steer_toward(arena_w_ * 0.5f, arena_h_ * 0.5f);
+
         const float heading = wrap_deg(state_.heading_deg + steer * effective_turn_speed_deg() * dt);
         const float rad = heading * kDegToRad;
         const float nx = state_.x + std::sin(rad) * speed_ * dt;
@@ -74,6 +94,11 @@ public:
         state_.x = nx;
         state_.y = ny;
         tail_.follow(tail_anchor_x(), tail_anchor_y());
+    }
+
+    bool in_edge_margin() const {
+        return state_.x < kArenaMargin || state_.x > arena_w_ - kArenaMargin ||
+               state_.y < kArenaMargin || state_.y > arena_h_ - kArenaMargin;
     }
 
     // The point the tail hangs from: kTailAnchorBack behind the kite, opposite the heading.

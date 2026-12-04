@@ -416,6 +416,45 @@ static void test_rng() {
     CHECK(hits > 2700 && hits < 3300);                       // about 30 %
 }
 
+// ---------------------------------------------------------------- Arena (M3 task 3.2)
+
+static void test_arena_steers_back() {
+    // flying out of the left edge, no input: the arena turns the kite back inside
+    KiteSim s = make_sim(200.0f, 220.0f);
+    s.set_arena(1000.0f, 800.0f);
+    s.reset(30.0f, 400.0f, 270.0f);                          // already in the left margin, heading left
+    for (int i = 0; i < 180; ++i) s.step(1.0f / 60.0f, 0.0f);
+    CHECK(s.state().x > KiteSim::kArenaMargin);
+    CHECK(s.state().y > 0.0f && s.state().y < 800.0f);
+
+    // long free flight with no input never leaves the arena by more than the margin
+    KiteSim f = make_sim(260.0f, 220.0f);
+    f.set_arena(1000.0f, 800.0f);
+    f.reset(500.0f, 400.0f, 10.0f);
+    bool inside = true;
+    for (int i = 0; i < 1800; ++i) {
+        f.step(1.0f / 60.0f, 0.0f);
+        const auto& st = f.state();
+        inside = inside && st.x > -KiteSim::kArenaMargin && st.x < 1000.0f + KiteSim::kArenaMargin &&
+                 st.y > -KiteSim::kArenaMargin && st.y < 800.0f + KiteSim::kArenaMargin;
+    }
+    CHECK(inside);
+
+    // inside the safe area the player's steer is untouched
+    KiteSim c = make_sim(0.0f, 90.0f);
+    c.set_arena(1000.0f, 800.0f);
+    c.reset(500.0f, 400.0f, 0.0f);
+    c.step(0.5f, 1.0f);
+    CHECK(near(c.state().heading_deg, 45.0f));
+
+    // bad sizes are ignored (free flight stays free)
+    KiteSim n = make_sim(100.0f, 90.0f);
+    n.set_arena(-5.0f, 100.0f);
+    n.set_arena(std::numeric_limits<float>::infinity(), 100.0f);
+    n.step(1.0f, 0.0f);
+    CHECK(near(n.state().y, -100.0f));                       // flew straight out of "nowhere"
+}
+
 int main() {
     test_flight();
     test_steering();
@@ -433,6 +472,7 @@ int main() {
     test_tail_ignores_bad_anchor();
     test_reset_clears_tail();
     test_rng();
+    test_arena_steers_back();
     // Leak check: KiteSim owns the tail LinkedList (later also the gust Queue and pools),
     // so every node the tests made must be freed by now.
     CHECK(dsa::live_allocations() == 0);
