@@ -19,6 +19,7 @@ void KiteWorld::_bind_methods() {
     ClassDB::bind_method(D_METHOD("get_snapshot"), &KiteWorld::get_snapshot);
     ClassDB::bind_method(D_METHOD("snip"), &KiteWorld::snip);
     ClassDB::bind_method(D_METHOD("snip_at_point", "p"), &KiteWorld::snip_at_point);
+    ClassDB::bind_method(D_METHOD("get_gust_forecast"), &KiteWorld::get_gust_forecast);
     ClassDB::bind_method(D_METHOD("set_arena", "w", "h"), &KiteWorld::set_arena);
     ClassDB::bind_method(D_METHOD("set_seed", "seed"), &KiteWorld::set_seed);
     ClassDB::bind_method(D_METHOD("get_score"), &KiteWorld::get_score);
@@ -33,6 +34,7 @@ void KiteWorld::_bind_methods() {
 
     ADD_SIGNAL(MethodInfo("score_changed", PropertyInfo(Variant::INT, "score")));
     ADD_SIGNAL(MethodInfo("tail_snipped", PropertyInfo(Variant::INT, "count")));
+    ADD_SIGNAL(MethodInfo("gust_arrived", PropertyInfo(Variant::INT, "dir"), PropertyInfo(Variant::FLOAT, "strength")));
 }
 
 void KiteWorld::set_input(float steer, bool mouse_active, Vector2 mouse_pos) {
@@ -48,10 +50,28 @@ void KiteWorld::reset(float x, float y, float heading_deg) {
 void KiteWorld::step(double delta) {
     const float steer = sim_.steer_for_input(steer_, mouse_active_, mouse_pos_.x, mouse_pos_.y);
     const int before = sim_.score();
+    const int gusts_before = sim_.gusts_arrived();
     sim_.step(static_cast<float>(delta), steer);
     if (sim_.score() != before) {
         emit_signal("score_changed", sim_.score());
     }
+    if (sim_.gusts_arrived() != gusts_before) {
+        emit_signal("gust_arrived", sim_.active_gust().dir, sim_.active_gust().strength);
+    }
+}
+
+PackedFloat32Array KiteWorld::get_gust_forecast() const {
+    PackedFloat32Array out;
+    out.push_back(sim_.time_to_next_gust());
+    out.push_back(sim_.gust_active() ? 1.0f : 0.0f);
+    out.push_back(static_cast<float>(sim_.active_gust().dir));
+    const Queue<KiteSim::Gust> &q = sim_.gusts();
+    for (int i = 0; i < 3 && i < q.size(); i++) {
+        const KiteSim::Gust g = q.peek(i);
+        out.push_back(static_cast<float>(g.dir));
+        out.push_back(g.strength);
+    }
+    return out;
 }
 
 int KiteWorld::snip() {
