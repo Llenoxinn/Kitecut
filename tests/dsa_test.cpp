@@ -8,6 +8,7 @@
 
 #include "../core/dsa/Live.hpp"
 #include "../core/dsa/VectorList.hpp"
+#include "../core/dsa/LinkedList.hpp"
 
 static int g_checks = 0;
 static int g_fails = 0;
@@ -72,8 +73,133 @@ static void test_vectorlist() {
     CHECK(a.empty() && a.capacity() == cap);
 }
 
+// ---------------------------------------------------------------- LinkedList
+
+struct Ribbon { int index; int points; };
+using Tail = LinkedList<Ribbon>;
+
+static Tail make_tail(int n) {
+    Tail t;
+    for (int i = 0; i < n; ++i) t.push_back(Ribbon{i, i * 10});
+    return t;
+}
+
+static Tail::Node* node_at(const Tail& l, int i) {
+    Tail::Node* c = l.head();
+    while (i-- > 0) c = c->next;
+    return c;
+}
+
+// Every prev/next link agrees, ends are null, and size matches a real walk.
+static bool chain_ok(const Tail& l) {
+    std::size_t n = 0;
+    Tail::Node* prev = nullptr;
+    for (Tail::Node* c = l.head(); c; c = c->next) {
+        if (c->prev != prev) return false;
+        prev = c;
+        ++n;
+    }
+    if (prev != l.tail()) return false;
+    if (l.head() && l.head()->prev) return false;
+    return n == l.size();
+}
+
+static void test_linkedlist() {
+    const std::size_t base = dsa::live_allocations();
+
+    // append
+    {
+        Tail t = make_tail(5);
+        CHECK(t.size() == 5 && chain_ok(t));
+        CHECK(t.head()->value.index == 0 && t.tail()->value.index == 4);
+        CHECK(!t.empty());
+    }
+    CHECK(dsa::live_allocations() == base);
+
+    // split in the middle; keep_count comes from the stored ribbon index
+    {
+        Tail t = make_tail(6);
+        Tail::Node* cut = node_at(t, 2);
+        Tail dropped = t.split_after(cut, static_cast<std::size_t>(cut->value.index) + 1);
+        CHECK(t.size() == 3 && dropped.size() == 3);
+        CHECK(chain_ok(t) && chain_ok(dropped));
+        CHECK(t.tail() == cut && cut->next == nullptr);
+        CHECK(dropped.head()->value.index == 3 && dropped.tail()->value.index == 5);
+        CHECK(dropped.head()->prev == nullptr);
+
+        t.push_back(Ribbon{99, 0});         // kept tail is still appendable
+        CHECK(t.size() == 4 && chain_ok(t));
+        CHECK(t.tail()->value.index == 99 && t.tail()->prev == cut);
+    }
+    CHECK(dsa::live_allocations() == base);
+
+    // the dropped chain is its own owner and frees when it dies
+    {
+        Tail t = make_tail(6);
+        CHECK(dsa::live_allocations() == base + 6);
+        {
+            Tail dropped = t.split_after(node_at(t, 2), 3);
+            CHECK(dsa::live_allocations() == base + 6);   // nothing allocated or freed by the cut
+        }
+        CHECK(dsa::live_allocations() == base + 3);
+    }
+    CHECK(dsa::live_allocations() == base);
+
+    // cut after the first link
+    {
+        Tail t = make_tail(5);
+        Tail dropped = t.split_after(t.head(), 1);
+        CHECK(t.size() == 1 && t.head() == t.tail());
+        CHECK(dropped.size() == 4 && chain_ok(t) && chain_ok(dropped));
+    }
+
+    // cut after the last link: nothing to drop
+    {
+        Tail t = make_tail(4);
+        Tail dropped = t.split_after(t.tail(), 4);
+        CHECK(dropped.empty() && dropped.head() == nullptr);
+        CHECK(t.size() == 4 && chain_ok(t));
+    }
+
+    // null node: no-op
+    {
+        Tail t = make_tail(4);
+        Tail dropped = t.split_after(nullptr, 0);
+        CHECK(dropped.empty() && t.size() == 4 && chain_ok(t));
+    }
+
+    // bad keep_count throws and leaves the list untouched
+    {
+        Tail t = make_tail(4);
+        CHECK_THROWS(t.split_after(node_at(t, 1), 0), std::invalid_argument);
+        CHECK_THROWS(t.split_after(node_at(t, 1), 5), std::invalid_argument);
+        CHECK_THROWS(t.split_after(node_at(t, 1), 3), std::logic_error);  // node 1 needs keep_count 2
+        CHECK(t.size() == 4 && chain_ok(t));
+    }
+
+    // copy / move / assign
+    {
+        Tail t = make_tail(4);
+        Tail copy(t);
+        copy.head()->value.points = -1;
+        CHECK(t.head()->value.points == 0 && chain_ok(copy) && copy.size() == 4);
+
+        Tail moved(std::move(copy));
+        CHECK(moved.size() == 4 && chain_ok(moved));
+        CHECK(copy.size() == 0 && copy.head() == nullptr && copy.tail() == nullptr);
+
+        Tail a;
+        a = t;
+        CHECK(a.size() == 4 && chain_ok(a));
+        a = make_tail(2);
+        CHECK(a.size() == 2 && chain_ok(a));
+    }
+    CHECK(dsa::live_allocations() == base);
+}
+
 int main() {
     test_vectorlist();
+    test_linkedlist();
     CHECK(dsa::live_allocations() == 0);   // every structure is gone: zero leaks
 
     std::printf("%d checks, %d failed, live_allocations = %zu\n", g_checks, g_fails, dsa::live_allocations());
