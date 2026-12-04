@@ -52,6 +52,23 @@ public:
         state_.y -= std::cos(rad) * speed_ * dt;
     }
 
+    // The steer value (-1..1) that turns toward the point (tx, ty), for mouse steering.
+    // It is the signed angle between the heading and the direction to the target,
+    // taken the short way round, and reaches full steer at 45 degrees or more off.
+    // A target exactly on the kite gives 0.
+    float steer_toward(float tx, float ty) const {
+        const float dx = tx - state_.x;
+        const float dy = ty - state_.y;
+        if (dx == 0.0f && dy == 0.0f) return 0.0f;
+        const float kRadToDeg = 180.0f / 3.14159265358979323846f;
+        const float target_deg = std::atan2(dx, -dy) * kRadToDeg;  // 0 = up, 90 = right
+        const float diff = wrap_deg(target_deg - state_.heading_deg + 180.0f) - 180.0f;  // [-180, 180)
+        float steer = diff / 45.0f;
+        if (steer > 1.0f) steer = 1.0f;
+        if (steer < -1.0f) steer = -1.0f;
+        return steer;
+    }
+
     const State& state() const { return state_; }
     float speed() const { return speed_; }
     float turn_speed_deg() const { return turn_speed_deg_; }

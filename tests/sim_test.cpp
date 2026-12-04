@@ -73,6 +73,24 @@ static void test_steering() {
     CHECK(fast.state().heading_deg > slow.state().heading_deg);
 }
 
+static void test_steer_toward() {
+    KiteSim s = make_sim(0.0f, 90.0f);          // at (0,0), heading 0 (up)
+    CHECK(near(s.steer_toward(0.0f, -100.0f), 0.0f));    // straight ahead
+    CHECK(near(s.steer_toward(100.0f, 0.0f), 1.0f));     // 90 degrees right: full right
+    CHECK(near(s.steer_toward(-100.0f, 0.0f), -1.0f));   // 90 degrees left: full left
+    CHECK(s.steer_toward(10.0f, -100.0f) > 0.0f && s.steer_toward(10.0f, -100.0f) < 0.2f);  // ~5.7 deg off: gentle right
+    CHECK(near(s.steer_toward(0.0f, 0.0f), 0.0f));       // target on the kite: no steer
+    CHECK(near(s.steer_toward(0.0f, 100.0f), -1.0f));    // dead behind: picks left, still full
+
+    // the turn is taken the short way across 0/360
+    KiteSim w;
+    w.reset(0.0f, 0.0f, 350.0f);
+    CHECK(near(w.steer_toward(0.0f, -100.0f), 10.0f / 45.0f));   // 10 degrees to the right
+    KiteSim v;
+    v.reset(0.0f, 0.0f, 10.0f);
+    CHECK(near(v.steer_toward(0.0f, -100.0f), -10.0f / 45.0f));  // 10 degrees to the left
+}
+
 static void test_reset_and_determinism() {
     KiteSim a = make_sim(120.0f, 200.0f);
     KiteSim b = make_sim(120.0f, 200.0f);
@@ -97,6 +115,7 @@ static void test_reset_and_determinism() {
 int main() {
     test_flight();
     test_steering();
+    test_steer_toward();
     test_reset_and_determinism();
     CHECK(dsa::live_allocations() == 0);
 
