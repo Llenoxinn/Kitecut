@@ -31,7 +31,7 @@ Sources applied: the `cartoon-style`, `vector-style`, `illustration-outlined-car
 |---|---|---|
 | `INK` | `#1e1b1b` | every outline, pupils, brows, text outline. Never pure `#000`. |
 | `WHITE` | `#ffffff` | eye whites, highlight slivers, sparkles |
-| `KITE` / `KITE_SHADE` | `#ff3d7f` / `#c21f5b` | player kite (hot pink-red); shade only as a fold sliver |
+| `KITE` / `KITE_SHADE` | `#ff3d7f` / `#c21f5b` | player kite (hot pink-red); shade for the thin cross-spars only |
 | `RIBBON_1` (pink) | `#ff8cc6` | 1-point ribbon |
 | `RIBBON_2` (blue) | `#4fc3f7` | 2-point ribbon |
 | `RIBBON_3` (green) | `#7ed957` | 3-point ribbon |
@@ -40,7 +40,7 @@ Sources applied: the `cartoon-style`, `vector-style`, `illustration-outlined-car
 | `SKY_TOP` / `SKY_MID` / `SKY_LOW` | `#ff9ccf` / `#d9b8ff` / `#bfe6ff` | three flat horizontal sky bands (bubblegum, lilac, pale blue) |
 | `SUN` | `#ffe14d` | big round sun, window dots |
 | `SKYLINE` / `SKYLINE_FAR` | `#3b2a5a` / `#6a4f8f` | near and far rooftop silhouettes |
-| `CLOUD` | `#fff4fb` | spiral clouds (ink outlined) |
+| `CLOUD` | `#fff4fb` | puffy clouds (ink outlined) |
 
 The colors live in one place in code, as a GDScript `const` palette (for example `godot/scripts/palette.gd`). No other file may write a raw hex value.
 
@@ -48,7 +48,7 @@ The colors live in one place in code, as a GDScript `const` palette (for example
 
 **Player kite.** A diamond with a fat, rounded top. It's about 64 px tall at 1080p.
 - **Fill and highlight:** `KITE` fill, with one white highlight sliver on the upper-left edge.
-- **Cross-spars:** drawn as `INK` lines.
+- **Cross-spars:** thin `KITE_SHADE` lines at the details weight (softer than ink, so the face reads first).
 - **Eyes:** two big eyes, white ellipses with an ink pupil and a white glint. The pupils look toward the heading, or toward the mouse in mouse mode. It blinks every 3–5 s, and squints on a hit.
 - **Mood:** a small mouth shows it. A grin with a long tail, worried when a rival is close.
 
@@ -65,7 +65,7 @@ The colors live in one place in code, as a GDScript `const` palette (for example
 
 **Background (parallax, render only).**
 - Three flat sky bands and a big `SUN` circle with an ink outline.
-- Two or three spiral clouds drifting slowly.
+- Two or three puffy clouds (overlapping circles, one shared ink outline) drifting slowly.
 - Far skyline `SKYLINE_FAR`, near skyline `SKYLINE` with chunky `SUN` window dots, and the odd antenna and water tower.
 - Nothing in the background is outlined thinner than the details weight (section 4).
 
@@ -78,8 +78,8 @@ Outline weights at a **1920x1080** reference (scale with the viewport):
 | Weight | px | Used for |
 |---|---|---|
 | Silhouette | 6 | kite, rival, ribbon outer edge, skyline, sun |
-| Parts | 4 | spars, bow knots, eyes |
-| Details | 3 | pupils' rim, window dots, sparkles |
+| Parts | 4 | bow knots, eye outlines |
+| Details | 3 | kite spars, ribbon outlines, eye whites, smile |
 
 - **Draw in code, no image assets.** Use `_draw()` (`draw_colored_polygon` + `draw_polyline(..., closed, width, antialiased=true)`) or `Polygon2D` + `Line2D` (`joint_mode = round`, `begin/end_cap_mode = round`).
 - **Union outline:** for shapes that join (kite body plus spars, tail ribbons that overlap), draw **all ink outlines first** at their weight, **then all fills**. That way two shapes of the same color never show a seam. This follows the union-outline rule in `illustration-outlined-cartoon`.
