@@ -90,6 +90,34 @@ static void test_steer_toward() {
     KiteSim v;
     v.reset(0.0f, 0.0f, 10.0f);
     CHECK(near(v.steer_toward(0.0f, -100.0f), -10.0f / 45.0f));  // 10 degrees to the left
+
+    // the direction is measured from the kite, not from the origin
+    KiteSim o;
+    o.reset(100.0f, 50.0f, 0.0f);
+    CHECK(near(o.steer_toward(100.0f, -50.0f), 0.0f));           // straight up from (100,50)
+    const float gentle = std::atan(10.0f / 100.0f) * 180.0f / 3.14159265f / 45.0f;
+    CHECK(near(o.steer_toward(110.0f, -50.0f), gentle));         // 10 right, 100 up
+    CHECK(near(o.steer_toward(0.0f, 50.0f), -1.0f));             // due left of the kite
+
+    // and after the kite has flown away from where it started
+    KiteSim f = make_sim(100.0f, 90.0f);
+    f.step(1.0f, 0.0f);                                          // now at (0, -100), heading 0
+    CHECK(near(f.state().y, -100.0f));
+    CHECK(near(f.steer_toward(10.0f, -200.0f), gentle));         // 10 right, 100 up from (0,-100)
+}
+
+static void test_reset_wraps_heading() {
+    KiteSim s;
+    s.reset(0.0f, 0.0f, -90.0f);
+    CHECK(near(s.state().heading_deg, 270.0f));
+    s.reset(0.0f, 0.0f, 720.0f);
+    CHECK(near(s.state().heading_deg, 0.0f));
+    s.reset(0.0f, 0.0f, 450.0f);
+    CHECK(near(s.state().heading_deg, 90.0f));
+    s.reset(0.0f, 0.0f, 360.0f);
+    CHECK(near(s.state().heading_deg, 0.0f));
+    s.reset(0.0f, 0.0f, -720.0f);
+    CHECK(near(s.state().heading_deg, 0.0f));
 }
 
 static void test_reset_and_determinism() {
@@ -146,6 +174,7 @@ int main() {
     test_flight();
     test_steering();
     test_steer_toward();
+    test_reset_wraps_heading();
     test_reset_and_determinism();
     test_non_finite_input();
     CHECK(dsa::live_allocations() == 0);
