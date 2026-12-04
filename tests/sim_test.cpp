@@ -3,6 +3,7 @@
 #define DSA_VERIFY_SPLIT  // keep the debug keep_count check on in every sim test
 #include <cmath>
 #include <cstdio>
+#include <limits>
 
 #include "../core/dsa/Live.hpp"
 #include "../core/sim/KiteSim.hpp"
@@ -112,11 +113,41 @@ static void test_reset_and_determinism() {
     CHECK(near(z.state().x, 0.0f) && near(z.state().y, 0.0f) && near(z.state().heading_deg, 0.0f));
 }
 
+static bool finite_state(const KiteSim& s) {
+    return std::isfinite(s.state().x) && std::isfinite(s.state().y) && std::isfinite(s.state().heading_deg);
+}
+
+static void test_non_finite_input() {
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    const float inf = std::numeric_limits<float>::infinity();
+
+    // a NaN or infinite dt changes nothing
+    KiteSim a = make_sim(100.0f, 90.0f);
+    a.step(nan, 1.0f);
+    a.step(inf, 0.0f);
+    CHECK(finite_state(a));
+    CHECK(near(a.state().x, 0.0f) && near(a.state().y, 0.0f) && near(a.state().heading_deg, 0.0f));
+
+    // a NaN or infinite steer is treated as 0 (fly straight) and never poisons the state
+    KiteSim b = make_sim(100.0f, 90.0f);
+    b.step(1.0f, nan);
+    CHECK(finite_state(b));
+    CHECK(near(b.state().heading_deg, 0.0f) && near(b.state().y, -100.0f));
+    b.step(1.0f, inf);
+    CHECK(finite_state(b));
+    CHECK(near(b.state().heading_deg, 0.0f) && near(b.state().y, -200.0f));
+
+    // the kite still steers normally afterwards
+    b.step(0.5f, 1.0f);
+    CHECK(near(b.state().heading_deg, 45.0f));
+}
+
 int main() {
     test_flight();
     test_steering();
     test_steer_toward();
     test_reset_and_determinism();
+    test_non_finite_input();
     CHECK(dsa::live_allocations() == 0);
 
     std::printf("%d checks, %d failed, live_allocations = %zu\n", g_checks, g_fails, dsa::live_allocations());

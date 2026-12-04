@@ -38,9 +38,11 @@ public:
     void set_turn_speed_deg(float deg_per_second) { turn_speed_deg_ = deg_per_second; }
 
     // Advance by dt seconds. steer is clamped to -1 (full left) .. +1 (full right).
-    // A zero or negative dt changes nothing.
+    // A zero, negative, NaN or infinite dt changes nothing. A NaN or infinite steer
+    // counts as 0, so a bad input can never turn the position or heading into NaN.
     void step(float dt, float steer) {
-        if (dt <= 0.0f) return;
+        if (!(dt > 0.0f) || !std::isfinite(dt)) return;
+        if (!std::isfinite(steer)) steer = 0.0f;
         if (steer > 1.0f) steer = 1.0f;
         if (steer < -1.0f) steer = -1.0f;
 
