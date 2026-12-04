@@ -1,0 +1,8 @@
+*.exe
+*.obj
+*.o
+*.os
+*.dll
+.sconsign.dblite
+bin/
+.godot/
