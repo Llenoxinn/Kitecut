@@ -12,6 +12,9 @@ Built with **Godot 4.6** and a **C++17 GDExtension**. All game logic runs on han
 | Mouse | kite steers toward the cursor |
 | `Space` | snip the tail in the middle |
 | Left click a ribbon | snip right after that ribbon |
+| `R` | fly again after game over |
+
+Rivals chase whatever looks cheapest: snipped ribbons look three times closer than you, so drop bait to escape. Three hits and the round is over.
 
 ## Build and run (Windows)
 
@@ -39,6 +42,7 @@ g++ -std=c++17 -Wall -Wextra -Werror tests/sim_test.cpp -o sim_test && ./sim_tes
 | `LinkedList` | the kite's tail | snip with `splitAfter` in O(1) |
 | `VectorList` | the pool of sky ribbons | remove with `removeSwap` in O(1) |
 | `Queue` (circular array) | upcoming wind gusts | enqueue and dequeue in O(1) |
+| `MinHeap` (array heap) | each rival picks its cheapest target | insert and extractMin in O(log n) |
 
 The code is in `core/dsa/` (no STL containers), the game rules are in `core/sim/`, the Godot binding is in `gdext/`, and the scenes and art are in `godot/`.
 
@@ -46,7 +50,7 @@ The code is in `core/dsa/` (no STL containers), the game rules are in `core/sim/
 
 - [x] M1: data structures
 - [x] M2: Godot loads the C++
-- [ ] M3: playable slice (tail, catching, snipping and gusts done; rivals next)
+- [ ] M3: playable slice (tail, catching, snipping, gusts and rivals done; demo key and telemetry next)
 - [ ] M4: full art and juice
 
 Design: [docs/specs/kitecut.md](docs/specs/kitecut.md)

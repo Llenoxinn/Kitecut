@@ -8,6 +8,8 @@ const KIND_KITE := 0
 const KIND_TAIL := 1
 const KIND_SKY := 2
 const KIND_DECOY := 3
+const KIND_RIVAL := 4
+const HEARTS := 3
 const ARENA := Vector2(1920, 1080)
 # Screen layout, not a game rule: this is where the art draws the rooftops, so the
 # scene tells the sim how big the sky is. The rules for the edge (steer back,
@@ -27,19 +29,34 @@ var blink_at := 0.0
 @onready var camera: Camera2D = $Camera2D
 @onready var score_label: Label = $HUD/Score
 @onready var gust_strip = $HUD/GustStrip
+@onready var hearts_hud = $HUD/Hearts
+@onready var game_over_label: Label = $HUD/GameOver
 var gust := PackedFloat32Array()     # latest gust forecast from the C++ queue
 
 
 func _ready() -> void:
 	camera.position = ARENA * 0.5            # fixed camera: the whole arena is the screen
-	score_label.add_theme_color_override("font_color", Palette.WHITE)
-	score_label.add_theme_color_override("font_outline_color", Palette.INK)
+	for label in [score_label, game_over_label]:
+		label.add_theme_color_override("font_color", Palette.WHITE)
+		label.add_theme_color_override("font_outline_color", Palette.INK)
 	world.set_arena(ARENA.x, SKY_FLOOR)
+	world.set_rivals_enabled(true)
+	world.score_changed.connect(_on_score_changed)
+	world.hit_taken.connect(_on_hit_taken)
+	world.game_over.connect(_on_game_over)
+	_build_backdrop()
+	_new_round()
+
+
+# Start (or restart) a round. The C++ reset clears tail, sky, decoys, gusts,
+# rivals, score and hearts; signals do not replay starting values, so the HUD
+# is set once here.
+func _new_round() -> void:
 	world.set_seed(randi())                  # the sim is deterministic per seed; each run differs
 	world.reset(ARENA.x * 0.5, SKY_FLOOR * 0.6, 0.0)
-	world.score_changed.connect(_on_score_changed)
-	_on_score_changed(world.get_score())     # signals do not replay the starting value
-	_build_backdrop()
+	_on_score_changed(world.get_score())
+	_on_hit_taken(world.get_hearts())
+	game_over_label.visible = false
 	snapshot = world.get_snapshot()
 
 
@@ -47,11 +64,22 @@ func _on_score_changed(score: int) -> void:
 	score_label.text = "SCORE  %d" % score
 
 
+func _on_hit_taken(hearts: int) -> void:
+	hearts_hud.set_hearts(hearts, HEARTS)
+
+
+func _on_game_over(score: int) -> void:
+	game_over_label.text = "GAME OVER\nscore %d  -  press R to fly again" % score
+	game_over_label.visible = true
+
+
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
 		use_mouse = true
 	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_SPACE:
 		world.snip()                                           # cut after the middle ribbon
+	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_R and world.is_game_over():
+		_new_round()
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		world.snip_at_point(get_global_mouse_position())       # cut after the clicked ribbon
 
@@ -242,4 +270,31 @@ func _draw() -> void:
 			var p := Vector2(snapshot[i + 2], snapshot[i + 3])
 			_draw_ribbon(p, deg_to_rad(snapshot[i + 4]) + PI * 0.5, int(snapshot[i + 5]), sin(t * 6.0 + snapshot[i + 1]) * 0.2)
 
-	_draw_kite(kite_pos, kite_heading, t)
+	# Rivals on top of the bait they chase.
+	for i in range(0, snapshot.size() - SNAPSHOT_STRIDE + 1, SNAPSHOT_STRIDE):
+		if int(snapshot[i]) == KIND_RIVAL:
+			_draw_rival(Vector2(snapshot[i + 2], snapshot[i + 3]), snapshot[i + 4], snapshot[i + 5] > 0.5)
+
+	# While the kite is safe after a hit it flickers (render only; the timer is in C++).
+	if not (world.is_invulnerable() and fmod(t, 0.2) < 0.1):
+		_draw_kite(kite_pos, kite_heading, t)
+
+
+func _draw_rival(pos: Vector2, heading_deg: float, chewing: bool) -> void:
+	# Spiky villain shape (art direction: spikes vs our round kite), near-black with magenta trim.
+	draw_set_transform(pos, deg_to_rad(heading_deg), Vector2(KITE_SCALE, KITE_SCALE))
+	var body := PackedVector2Array([
+		Vector2(0, -48), Vector2(12, -24), Vector2(36, -12), Vector2(16, 4), Vector2(22, 30),
+		Vector2(0, 46), Vector2(-22, 30), Vector2(-16, 4), Vector2(-36, -12), Vector2(-12, -24)])
+	_ink_poly(body, Palette.RIVAL, Palette.LINE_SILHOUETTE)
+	draw_polyline(PackedVector2Array([Vector2(-26, -10), Vector2(0, -2), Vector2(26, -10)]), Palette.RIVAL_ACCENT, Palette.LINE_PARTS, true)
+	draw_line(Vector2(0, -40), Vector2(0, 38), Palette.RIVAL_ACCENT, Palette.LINE_DETAILS)
+	for side in [-1.0, 1.0]:
+		var c := Vector2(10.0 * side, 10.0)
+		if chewing:
+			draw_line(c + Vector2(-6, 0), c + Vector2(6, 0), Palette.TOXIC, Palette.LINE_PARTS)   # eyes shut, munching
+		else:
+			_ink_poly(_ellipse(c, Vector2(7, 4.5)), Palette.TOXIC, Palette.LINE_DETAILS)          # narrow mean eyes
+		# Thick angry brow: a tapered sliver slanting down toward the middle.
+		draw_colored_polygon(PackedVector2Array([c + Vector2(-9 * side, -9), c + Vector2(8 * side, -4), c + Vector2(9 * side, -1), c + Vector2(-8 * side, -6)]), Palette.INK)
+	draw_set_transform(Vector2.ZERO, 0.0)

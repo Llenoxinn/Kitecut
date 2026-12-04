@@ -1,7 +1,8 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=4 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
 [ext_resource type="Script" path="res://scripts/gust_strip.gd" id="2_gust"]
+[ext_resource type="Script" path="res://scripts/hearts.gd" id="3_hearts"]
 
 [node name="Main" type="Node2D"]
 script = ExtResource("1_main")
@@ -24,3 +25,26 @@ text = "SCORE  0"
 
 [node name="GustStrip" type="Node2D" parent="HUD"]
 script = ExtResource("2_gust")
+
+[node name="Hearts" type="Node2D" parent="HUD"]
+script = ExtResource("3_hearts")
+
+[node name="GameOver" type="Label" parent="HUD"]
+visible = false
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -520.0
+offset_top = -140.0
+offset_right = 520.0
+offset_bottom = 140.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/outline_size = 24
+theme_override_font_sizes/font_size = 64
+text = "GAME OVER"
+horizontal_alignment = 1
+vertical_alignment = 1
