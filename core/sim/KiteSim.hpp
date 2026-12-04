@@ -42,6 +42,23 @@ private:
     Rng rng_;
     VectorList<Floating> floating_;  // pool of sky ribbons; despawn is O(1) swap_remove
     float spawn_timer_ = 0.0f;
+    int score_ = 0;
+
+    // A sky ribbon within kCatchRadius of the kite joins the tail and scores
+    // points x the new tail length (a long tail multiplies the score).
+    void catch_floating() {
+        const float r2 = kCatchRadius * kCatchRadius;
+        for (std::size_t i = floating_.size(); i-- > 0;) {
+            const Floating& r = floating_[i];
+            const float dx = r.x - state_.x;
+            const float dy = r.y - state_.y;
+            if (dx * dx + dy * dy <= r2) {
+                add_ribbon(r.points);
+                score_ += r.points * static_cast<int>(tail_.length());
+                floating_.swap_remove(i);
+            }
+        }
+    }
 
     void spawn_random() {
         const bool from_left = rng_.chance(0.5f);
@@ -92,6 +109,9 @@ public:
     static constexpr float kSpawnInterval = 0.8f;       // seconds between new sky ribbons
     static constexpr std::size_t kMaxFloating = 12;     // pool cap
     static constexpr float kDespawnPad = 80.0f;         // removed this far outside the arena
+    static constexpr float kCatchRadius = 36.0f;        // how close the kite must pass to catch
+
+    int score() const { return score_; }
 
     void set_seed(std::uint32_t seed) { rng_.set_seed(seed); }
 
@@ -126,6 +146,7 @@ public:
         tail_.clear();
         floating_.clear();
         spawn_timer_ = 0.0f;
+        score_ = 0;
         state_.x = x;
         state_.y = y;
         state_.heading_deg = wrap_deg(heading_deg);
@@ -165,6 +186,7 @@ public:
         state_.y = ny;
         tail_.follow(tail_anchor_x(), tail_anchor_y());
         update_floating(dt);
+        catch_floating();
     }
 
     bool in_edge_margin() const {

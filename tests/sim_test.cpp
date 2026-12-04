@@ -513,6 +513,37 @@ static void test_floating_despawn_and_reset() {
     CHECK(s.floating().size() == 0);
 }
 
+static void test_catch_and_score() {
+    KiteSim s = make_arena_sim(4);
+    CHECK(s.score() == 0);
+
+    s.spawn_ribbon(960.0f, 540.0f, 0.0f, 0.0f, 1);           // right on the kite
+    s.step(1.0f / 60.0f, 0.0f);
+    CHECK(s.tail().length() == 1 && s.floating().size() == 0);
+    CHECK(s.score() == 1);                                   // 1 point x tail length 1
+    CHECK(s.tail().list().tail()->value.points == 1);
+
+    s.spawn_ribbon(970.0f, 545.0f, 0.0f, 0.0f, 3);           // inside the catch radius
+    s.step(1.0f / 60.0f, 0.0f);
+    CHECK(s.tail().length() == 2);
+    CHECK(s.score() == 1 + 3 * 2);                           // 3 points x tail length 2
+    CHECK(s.tail().list().tail()->value.points == 3);
+
+    s.spawn_ribbon(960.0f + KiteSim::kCatchRadius + 5.0f, 540.0f, 0.0f, 0.0f, 2);  // just out of reach
+    s.step(1.0f / 60.0f, 0.0f);
+    CHECK(s.tail().length() == 2 && s.floating().size() == 1);
+
+    // a snip lowers the multiplier for the next catch
+    Tail::List dropped = s.tail().cut_middle();
+    CHECK(s.tail().length() == 1);
+    s.spawn_ribbon(960.0f, 540.0f, 0.0f, 0.0f, 2);
+    s.step(1.0f / 60.0f, 0.0f);
+    CHECK(s.score() == 7 + 2 * 2);
+
+    s.reset(960.0f, 540.0f, 0.0f);                           // a new round starts from 0
+    CHECK(s.score() == 0);
+}
+
 int main() {
     test_flight();
     test_steering();
@@ -533,6 +564,7 @@ int main() {
     test_arena_steers_back();
     test_floating_spawn();
     test_floating_despawn_and_reset();
+    test_catch_and_score();
     // Leak check: KiteSim owns the tail LinkedList (later also the gust Queue and pools),
     // so every node the tests made must be freed by now.
     CHECK(dsa::live_allocations() == 0);
