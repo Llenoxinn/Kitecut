@@ -664,6 +664,64 @@ static void test_snip_first_and_after_catch() {
     CHECK(s.decoys().get(3).points == 3);
 }
 
+// ---------------------------------------------------------------- Gusts (M3 task 3.4)
+
+static void test_gust_forecast_fills() {
+    KiteSim none = make_sim(0.0f, 90.0f);                    // no arena: no weather
+    run(none, 1.0f);
+    CHECK(none.gusts().size() == 0);
+
+    KiteSim s = make_arena_sim(21);
+    s.step(1.0f / 60.0f, 0.0f);
+    CHECK(s.gusts().size() >= KiteSim::kGustLookahead);       // always at least 5 lined up
+    CHECK(s.time_to_next_gust() > 0.0f);
+    bool ok = true;
+    for (int i = 0; i < s.gusts().size(); ++i) {
+        const KiteSim::Gust g = s.gusts().peek(i);
+        ok = ok && (g.dir == -1 || g.dir == 1) && g.strength >= 120.0f && g.strength <= 220.0f;
+    }
+    CHECK(ok);
+}
+
+static void test_gusts_arrive_in_order() {
+    KiteSim s = make_arena_sim(22);
+    s.step(1.0f / 60.0f, 0.0f);
+    const KiteSim::Gust first = s.gusts().peek(0);
+    const KiteSim::Gust second = s.gusts().peek(1);
+    run(s, s.time_to_next_gust() + 0.05f);                   // wait for the first arrival
+    CHECK(s.gusts_arrived() == 1 && s.gust_active());
+    CHECK(s.active_gust().dir == first.dir && s.active_gust().strength == first.strength);
+    CHECK(s.gusts().peek(0).dir == second.dir && s.gusts().peek(0).strength == second.strength);  // FIFO
+    CHECK(s.gusts().size() >= KiteSim::kGustLookahead);       // refilled at the back
+    run(s, KiteSim::kGustDuration + 0.1f);
+    CHECK(!s.gust_active());                                 // it blows for 1.5 s, then stops
+}
+
+static void test_gust_pushes_kite() {
+    KiteSim s = make_arena_sim(23);                           // kite parked at (960, 540), speed 0
+    s.step(1.0f / 60.0f, 0.0f);
+    const KiteSim::Gust g = s.gusts().peek(0);
+    run(s, s.time_to_next_gust() + 0.02f);
+    const float x0 = s.state().x;
+    run(s, 1.0f);                                            // inside the 1.5 s gust
+    const float moved = s.state().x - x0;
+    CHECK(moved * g.dir > 0.0f);                             // pushed the way the gust blows
+    CHECK(std::fabs(moved) > g.strength * 0.9f && std::fabs(moved) < g.strength * 1.1f);  // ~strength px/s
+    run(s, 1.0f);                                            // gust over
+    const float x1 = s.state().x;
+    run(s, 0.5f);
+    CHECK(near(s.state().x, x1, 0.01f));                     // no push between gusts
+}
+
+static void test_gusts_deterministic_and_reset() {
+    KiteSim a = make_arena_sim(24), b = make_arena_sim(24);
+    run(a, 12.0f); run(b, 12.0f);
+    CHECK(a.gusts_arrived() == b.gusts_arrived() && a.gusts_arrived() >= 1);
+    CHECK(a.state().x == b.state().x && a.time_to_next_gust() == b.time_to_next_gust());
+    a.reset(960.0f, 540.0f, 0.0f);
+    CHECK(a.gusts().size() == 0 && a.gusts_arrived() == 0 && !a.gust_active());
+}
+
 int main() {    test_flight();
     test_steering();
     test_steer_toward();
@@ -691,6 +749,10 @@ int main() {    test_flight();
     test_decoys_fall_and_clear();
     test_decoy_pool_capped();
     test_snip_first_and_after_catch();
+    test_gust_forecast_fills();
+    test_gusts_arrive_in_order();
+    test_gust_pushes_kite();
+    test_gusts_deterministic_and_reset();
     // Leak check: KiteSim owns the tail LinkedList (later also the gust Queue and pools),
     // so every node the tests made must be freed by now.
     CHECK(dsa::live_allocations() == 0);

@@ -9,6 +9,7 @@
 
 #include <cstdint>
 
+#include "../dsa/Queue.hpp"
 #include "../dsa/VectorList.hpp"
 #include "Rng.hpp"
 #include "Tail.hpp"
@@ -22,6 +23,12 @@ public:
         float vx = 0.0f;
         float vy = 0.0f;
         int points = 1;  // 1, 2 or 3
+    };
+
+    // A crosswind: pushes the kite sideways at `strength` px/s for kGustDuration seconds.
+    struct Gust {
+        int dir = 1;            // -1 = blows left, +1 = blows right
+        float strength = 150.0f;
     };
 
     struct State {
@@ -46,6 +53,36 @@ private:
 
     VectorList<Floating> decoys_;  // cut-off ribbons tumbling down (bait for rivals)
     int snips_ = 0;
+
+    // Weather: a FIFO Queue of upcoming gusts. The HUD peeks at the front 3; the
+    // front one arrives when the countdown hits 0, is dequeued and blows.
+    Queue<Gust> gusts_;
+    float gust_timer_ = kFirstGustDelay;  // seconds until the front gust arrives
+    Gust active_;
+    float active_left_ = 0.0f;           // seconds the current gust still blows
+    int gusts_arrived_ = 0;
+
+    Gust random_gust() {
+        Gust g;
+        g.dir = rng_.chance(0.5f) ? 1 : -1;
+        g.strength = rng_.range(120.0f, 220.0f);
+        return g;
+    }
+
+    void update_gusts(float dt) {
+        if (!has_arena()) return;
+        if (active_left_ > 0.0f) active_left_ -= dt;
+        while (gusts_.size() < kGustLookahead) gusts_.enqueue(random_gust());
+        gust_timer_ -= dt;
+        if (gust_timer_ <= 0.0f) {
+            active_ = gusts_.front();     // the front of the line arrives...
+            gusts_.dequeue();             // ...and leaves the queue (O(1))
+            active_left_ = kGustDuration;
+            gusts_arrived_++;
+            gust_timer_ += rng_.range(kGustGapMin, kGustGapMax);
+            gusts_.enqueue(random_gust()); // a new one joins at the back
+        }
+    }
 
     // Turn a cut-off chain into falling decoys, one per ribbon. The cut itself was
     // O(1); this walk is O(k) over the k dropped ribbons. `dropped` frees its own
@@ -145,6 +182,18 @@ public:
 
     int score() const { return score_; }
 
+    static constexpr int kGustLookahead = 5;            // gusts always lined up in the queue
+    static constexpr float kGustDuration = 1.5f;        // how long one gust blows
+    static constexpr float kFirstGustDelay = 4.0f;      // calm start
+    static constexpr float kGustGapMin = 3.5f;          // seconds between arrivals
+    static constexpr float kGustGapMax = 6.5f;
+
+    const Queue<Gust>& gusts() const { return gusts_; }
+    float time_to_next_gust() const { return gust_timer_; }
+    bool gust_active() const { return active_left_ > 0.0f; }
+    const Gust& active_gust() const { return active_; }
+    int gusts_arrived() const { return gusts_arrived_; }
+
     static constexpr float kDecoyGravity = 220.0f;      // decoys fall faster and faster
     static constexpr int kMaxDecoys = 32;               // pool cap (no arena means they never fall out)
     static constexpr float kPickRadius = 30.0f;         // how close a click must be to a tail ribbon
@@ -215,6 +264,10 @@ public:
         floating_.clear();
         decoys_.clear();
         snips_ = 0;
+        gusts_ = Queue<Gust>();
+        gust_timer_ = kFirstGustDelay;
+        active_left_ = 0.0f;
+        gusts_arrived_ = 0;
         spawn_timer_ = 0.0f;
         score_ = 0;
         state_.x = x;
@@ -245,7 +298,8 @@ public:
 
         const float heading = wrap_deg(state_.heading_deg + steer * effective_turn_speed_deg() * dt);
         const float rad = heading * kDegToRad;
-        const float nx = state_.x + std::sin(rad) * speed_ * dt;
+        float nx = state_.x + std::sin(rad) * speed_ * dt;
+        if (active_left_ > 0.0f) nx += active_.dir * active_.strength * dt;  // the gust shoves sideways
         const float ny = state_.y - std::cos(rad) * speed_ * dt;
 
         // Huge finite settings or dt can overflow to inf or NaN. Then skip the whole
@@ -266,6 +320,7 @@ public:
         tail_.follow(tail_anchor_x(), tail_anchor_y());
         update_floating(dt);
         update_decoys(dt);
+        update_gusts(dt);
         catch_floating();
     }
 
