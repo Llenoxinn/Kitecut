@@ -26,6 +26,8 @@ var blink_at := 0.0
 
 func _ready() -> void:
 	camera.position = ARENA * 0.5            # fixed camera: the whole arena is the screen
+	score_label.add_theme_color_override("font_color", Palette.WHITE)
+	score_label.add_theme_color_override("font_outline_color", Palette.INK)
 	world.set_arena(ARENA.x, SKY_FLOOR)
 	world.set_seed(randi())                  # the sim is deterministic per seed; each run differs
 	world.reset(ARENA.x * 0.5, SKY_FLOOR * 0.6, 0.0)
