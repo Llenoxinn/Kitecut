@@ -65,7 +65,7 @@ docs/specs/  kitecut.md
 **Boundary rules**
 - `core/` never includes a Godot header, so it compiles and tests with plain `g++`.
 - Godot calls `KiteWorld.step(delta)` from `_physics_process` (fixed 60 Hz). The sim uses its own seeded xorshift RNG, so tests are reproducible.
-- Input goes in via `set_input(steer: float, mouse_active: bool, mouse_pos: Vector2)` (M2). `steer` is -1..1 from A/D or the arrow keys; when it is 0 and the mouse is active, `KiteSim::steer_for_input` steers toward `mouse_pos` (signed angle from heading, full steer at 45 degrees). M3 adds the snip input (`snip: bool`, `click_pos: Vector2`).
+- Input goes in via `set_input(steer: float, mouse_active: bool, mouse_pos: Vector2)` (M2). `steer` is -1..1 from A/D or the arrow keys; when it is 0 and the mouse is active, `KiteSim::steer_for_input` steers toward `mouse_pos` (signed angle from heading, full steer at 45 degrees). One-off actions are method calls instead of held input: `snip()` (Space) and `snip_at_point(p: Vector2)` (left click) cut the tail and emit `tail_snipped(count)` when ribbons dropped.
 - State comes out as a `PackedFloat32Array` snapshot (stride 6: `kind, id, x, y, angle, state`) plus signals: `ribbon_caught`, `tail_snipped`, `hit_taken`, `game_over`. Godot uses the signals for juice only (shake, POW burst).
 - Tunables (turn rate, gust strength, speeds) are exposed as Godot properties, so game feel can be tuned in the editor without recompiling.
 
