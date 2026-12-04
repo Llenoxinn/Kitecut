@@ -1,0 +1,105 @@
+// tests/sim_test.cpp - tests for core/sim/KiteSim.hpp
+// Build: g++ -std=c++17 -Wall -Wextra -Werror tests/sim_test.cpp -o sim_test && ./sim_test
+#define DSA_VERIFY_SPLIT  // keep the debug keep_count check on in every sim test
+#include <cmath>
+#include <cstdio>
+
+#include "../core/dsa/Live.hpp"
+#include "../core/sim/KiteSim.hpp"
+
+static int g_checks = 0;
+static int g_fails = 0;
+
+#define CHECK(cond)                                                              \
+    do {                                                                         \
+        ++g_checks;                                                              \
+        if (!(cond)) { ++g_fails; std::printf("FAIL %s:%d  %s\n", __FILE__, __LINE__, #cond); } \
+    } while (0)
+
+static bool near(float a, float b, float eps = 0.001f) { return std::fabs(a - b) <= eps; }
+
+static KiteSim make_sim(float speed, float turn_deg) {
+    KiteSim s;
+    s.reset(0.0f, 0.0f, 0.0f);
+    s.set_speed(speed);
+    s.set_turn_speed_deg(turn_deg);
+    return s;
+}
+
+static void test_flight() {
+    // heading 0 flies up the screen (negative y)
+    KiteSim s = make_sim(100.0f, 90.0f);
+    s.step(1.0f, 0.0f);
+    CHECK(near(s.state().x, 0.0f) && near(s.state().y, -100.0f));
+    CHECK(near(s.state().heading_deg, 0.0f));
+
+    // heading 90 flies right (positive x)
+    KiteSim r;
+    r.reset(10.0f, 20.0f, 90.0f);
+    r.set_speed(50.0f);
+    r.step(2.0f, 0.0f);
+    CHECK(near(r.state().x, 110.0f) && near(r.state().y, 20.0f));
+}
+
+static void test_steering() {
+    // steer +1 turns clockwise at turn_speed_deg per second
+    KiteSim s = make_sim(0.0f, 90.0f);
+    s.step(0.5f, 1.0f);
+    CHECK(near(s.state().heading_deg, 45.0f));
+
+    // steer is clamped to -1..1
+    KiteSim c = make_sim(0.0f, 90.0f);
+    c.step(0.5f, 5.0f);
+    CHECK(near(c.state().heading_deg, 45.0f));
+
+    // half steer turns half as fast
+    KiteSim h = make_sim(0.0f, 90.0f);
+    h.step(1.0f, 0.5f);
+    CHECK(near(h.state().heading_deg, 45.0f));
+
+    // negative steer turns left and the heading wraps into [0, 360)
+    KiteSim l = make_sim(0.0f, 90.0f);
+    l.step(1.0f, -1.0f);
+    CHECK(near(l.state().heading_deg, 270.0f));
+    l.step(4.0f, 1.0f);              // +360 degrees: back to 270
+    CHECK(near(l.state().heading_deg, 270.0f));
+    CHECK(l.state().heading_deg >= 0.0f && l.state().heading_deg < 360.0f);
+
+    // a heavier (slower) turn rate turns less in the same time
+    KiteSim fast = make_sim(0.0f, 220.0f);
+    KiteSim slow = make_sim(0.0f, 95.0f);
+    fast.step(0.25f, 1.0f);
+    slow.step(0.25f, 1.0f);
+    CHECK(fast.state().heading_deg > slow.state().heading_deg);
+}
+
+static void test_reset_and_determinism() {
+    KiteSim a = make_sim(120.0f, 200.0f);
+    KiteSim b = make_sim(120.0f, 200.0f);
+    for (int i = 0; i < 600; ++i) {
+        float steer = (i % 90 < 30) ? 1.0f : ((i % 90 < 60) ? -0.5f : 0.0f);
+        a.step(1.0f / 60.0f, steer);
+        b.step(1.0f / 60.0f, steer);
+    }
+    CHECK(a.state().x == b.state().x && a.state().y == b.state().y);
+    CHECK(a.state().heading_deg == b.state().heading_deg);
+
+    a.reset(5.0f, 6.0f, 30.0f);
+    CHECK(near(a.state().x, 5.0f) && near(a.state().y, 6.0f) && near(a.state().heading_deg, 30.0f));
+
+    // zero or negative dt changes nothing
+    KiteSim z = make_sim(100.0f, 90.0f);
+    z.step(0.0f, 1.0f);
+    z.step(-1.0f, 1.0f);
+    CHECK(near(z.state().x, 0.0f) && near(z.state().y, 0.0f) && near(z.state().heading_deg, 0.0f));
+}
+
+int main() {
+    test_flight();
+    test_steering();
+    test_reset_and_determinism();
+    CHECK(dsa::live_allocations() == 0);
+
+    std::printf("%d checks, %d failed, live_allocations = %zu\n", g_checks, g_fails, dsa::live_allocations());
+    return g_fails == 0 ? 0 : 1;
+}
