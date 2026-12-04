@@ -73,6 +73,7 @@ public:
     // taken the short way round, and reaches full steer at 45 degrees or more off.
     // A target exactly on the kite gives 0.
     float steer_toward(float tx, float ty) const {
+        if (!std::isfinite(tx) || !std::isfinite(ty)) return 0.0f;  // a bad target means no steer
         const float dx = tx - state_.x;
         const float dy = ty - state_.y;
         if (dx == 0.0f && dy == 0.0f) return 0.0f;

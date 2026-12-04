@@ -242,6 +242,13 @@ static void test_non_finite_input() {
     h.step(1.0f, 0.0f);                       // and the kite flies normally afterwards
     CHECK(near(h.state().y, -100.0f));
 
+    // a non-finite mouse position gives 0, inside the documented -1..1 range
+    KiteSim m = make_sim(0.0f, 90.0f);
+    CHECK(m.steer_toward(nan, 0.0f) == 0.0f);
+    CHECK(m.steer_toward(0.0f, inf) == 0.0f);
+    CHECK(m.steer_for_input(0.0f, true, nan, 0.0f) == 0.0f);
+    CHECK(near(m.steer_toward(500.0f, 0.0f), 1.0f));          // finite targets still work
+
     // a NaN key value is not a pressed key: the mouse (or straight flight) decides
     KiteSim e = make_sim(0.0f, 90.0f);
     CHECK(near(e.steer_for_input(nan, true, 500.0f, 0.0f), 1.0f));
