@@ -353,6 +353,23 @@ static void test_tail_cut_middle() {
     }
 }
 
+static void test_reset_clears_tail() {
+    const std::size_t base = dsa::live_allocations();
+    KiteSim s = make_sim(100.0f, 220.0f);
+    for (int i = 0; i < 12; ++i) s.add_ribbon(2);
+    CHECK(s.tail().length() == 12 && dsa::live_allocations() == base + 12);
+    s.reset(50.0f, 60.0f, 0.0f);                              // a new round: fresh, light kite
+    CHECK(s.tail().length() == 0);
+    CHECK(near(s.effective_turn_speed_deg(), 220.0f));
+    CHECK(dsa::live_allocations() == base);                  // the old ribbons were freed
+    Tail::Node* first = s.add_ribbon(1);                     // numbering starts again at 0
+    CHECK(first->value.index == 0);
+
+    // a rejected (non-finite) reset changes nothing, the tail included
+    s.reset(std::numeric_limits<float>::quiet_NaN(), 0.0f, 0.0f);
+    CHECK(s.tail().length() == 1);
+}
+
 static void test_tail_ignores_bad_anchor() {
     // An infinite anchor is the dangerous case: the rope is "too long", and without the
     // guard the ribbon would be pulled to inf/NaN. (A NaN anchor never moves anything.)
@@ -380,6 +397,7 @@ int main() {
     test_tail_cut();
     test_tail_cut_middle();
     test_tail_ignores_bad_anchor();
+    test_reset_clears_tail();
     // Leak check: KiteSim owns the tail LinkedList (later also the gust Queue and pools),
     // so every node the tests made must be freed by now.
     CHECK(dsa::live_allocations() == 0);

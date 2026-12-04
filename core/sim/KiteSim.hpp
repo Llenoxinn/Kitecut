@@ -34,9 +34,11 @@ private:
     }
 
 public:
-    // A reset with any NaN or infinite value is ignored and the state stays as it was.
+    // Start a new round: place the kite and drop its whole tail (a fresh, light kite).
+    // A reset with any NaN or infinite value is ignored and nothing changes.
     void reset(float x, float y, float heading_deg) {
         if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(heading_deg)) return;
+        tail_.clear();
         state_.x = x;
         state_.y = y;
         state_.heading_deg = wrap_deg(heading_deg);
