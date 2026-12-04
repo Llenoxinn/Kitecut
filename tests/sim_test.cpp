@@ -631,6 +631,21 @@ static void test_decoys_fall_and_clear() {
     CHECK(s.decoys().size() == 0 && s.snips() == 0);
 }
 
+static void test_decoy_pool_capped() {
+    // no arena: decoys never fall out of the sky, so the pool itself must stop growing
+    const int base = dsa::live_allocations();
+    {
+        KiteSim s = make_sim(0.0f, 90.0f);
+        for (int round = 0; round < 20; ++round) {
+            for (int i = 0; i < 6; ++i) s.add_ribbon(1);
+            s.snip();
+        }
+        CHECK(s.decoys().size() == KiteSim::kMaxDecoys);
+        CHECK(s.snips() == 20);                              // every snip still counted
+    }
+    CHECK(dsa::live_allocations() == base);
+}
+
 int main() {    test_flight();
     test_steering();
     test_steer_toward();
@@ -656,6 +671,7 @@ int main() {    test_flight();
     test_snip_at_ribbon();
     test_ribbon_under_point();
     test_decoys_fall_and_clear();
+    test_decoy_pool_capped();
     // Leak check: KiteSim owns the tail LinkedList (later also the gust Queue and pools),
     // so every node the tests made must be freed by now.
     CHECK(dsa::live_allocations() == 0);

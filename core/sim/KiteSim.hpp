@@ -59,7 +59,7 @@ private:
             d.vx = rng_.range(-40.0f, 40.0f);
             d.vy = rng_.range(-30.0f, 10.0f);
             d.points = p->data.points;
-            decoys_.push_back(d);
+            if (decoys_.size() < kMaxDecoys) decoys_.push_back(d);  // past the cap, it just vanishes
             count++;
         }
         if (count > 0) snips_++;
@@ -146,6 +146,7 @@ public:
     int score() const { return score_; }
 
     static constexpr float kDecoyGravity = 220.0f;      // decoys fall faster and faster
+    static constexpr int kMaxDecoys = 32;               // pool cap (no arena means they never fall out)
     static constexpr float kPickRadius = 30.0f;         // how close a click must be to a tail ribbon
 
     // Space: cut after the middle ribbon. Returns how many ribbons dropped (0 = nothing cut).
