@@ -89,7 +89,9 @@ docs/specs/  kitecut.md
 - **Demo hotkey (debug overlay, F2).** Builds a 14-ribbon tail and spawns two rivals, which are exactly the class demo's starting state.
 - **Telemetry overlay (F3).** Tail length, snip count, `VectorList` size/capacity/resizes, queue size, heap `sift_ops`, and `live_allocations == active nodes, leaks 0`.
 
-## 7. Art direction (applied in M4)
+## 7. Art direction (style in M3 shapes, full juice in M4)
+
+The detailed, binding style guide is [art-direction.md](art-direction.md) (palette tokens, outline weights, shapes, juice tiers, HUD rules, Godot 4.6.2 limits). The summary below stays for context.
 
 Powerpuff-style, **no original characters, names or logos**.
 - Thick, uniform black outlines (about 6 px at 1080p) and flat, saturated fills.
