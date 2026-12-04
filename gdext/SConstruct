@@ -1,0 +1,16 @@
+#!/usr/bin/env python
+# Builds godot-cpp and the Kite Cut extension in one go. Run from gdext/:
+#   scons platform=windows use_mingw=yes target=template_debug
+# The DLL lands in ../godot/bin/ (ignored by git).
+env = SConscript("../extern/godot-cpp/SConstruct")
+
+# core/ is header-only C++17 and has no engine includes; src/ includes it as "sim/KiteSim.hpp".
+env.Append(CPPPATH=["src/", "../core/"])
+sources = Glob("src/*.cpp")
+
+library = env.SharedLibrary(
+    "../godot/bin/libkitecut{}{}".format(env["suffix"], env["SHLIBSUFFIX"]),
+    source=sources,
+)
+
+Default(library)

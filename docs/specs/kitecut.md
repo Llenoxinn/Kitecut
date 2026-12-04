@@ -101,8 +101,9 @@ Powerpuff-style, **no original characters, names or logos**.
 
 ## 8. Constraints and verified environment
 
-- Windows 11. `scons` (Python 3.10), MinGW `g++` (`C:\msys64\mingw64\bin`) and `cmake` are on PATH. **Not on PATH:** the Godot editor and `cl`/`clang++`. Godot 4.x must be downloaded, and `godot-cpp` must be pinned to the matching version. Versions are not chosen yet.
-- godot-cpp builds with `scons use_mingw=yes` (planned, **not yet verified here**).
+- Windows 11. `scons` (Python 3.10), MinGW `g++` (`C:\msys64\mingw64\bin`) and `cmake` are on PATH. **Not on PATH:** `cl`/`clang++`, and the Godot editor (it lives at `C:\Users\Dexter\Documents\firstYear-f\Godot\`, version 4.6.2 stable).
+- godot-cpp (`godot-4.5-stable`) builds with `scons platform=windows use_mingw=yes` and this MinGW (verified 2026-12-04).
+- **Known Godot quirk:** the very first `Godot --headless --path godot --import` on a project with a new extension crashes (signal 11). It does not happen with `--headless --editor --quit-after 200` or in a normal editor, nor once `.godot/extension_list.cfg` exists. To check from a clean checkout, open the project in the editor (or run `--headless --editor --quit-after 200`) before running the game.
 - **Risk: AddressSanitizer on MinGW.** MinGW GCC does not normally ship ASan or UBSan. Task 1.0 verifies this first. Fallback: the `live_allocations` counters (already in the architecture guide), plus ASan through MSYS2 `clang64` if it can be installed.
 - Exporting a Windows `.exe` with the GDExtension DLL is a stretch. Demoing from the Godot editor is acceptable.
 
@@ -114,7 +115,7 @@ Powerpuff-style, **no original characters, names or logos**.
 - [x] 1.2 `tests/dsa_test.cpp`: append, cut at first, middle and last link, cut at the tail (no-op), copy and move, empty cases, 0 leaks. 1120 checks pass (after review fixes: exception-safe copies, `push_back` aliasing for both overloads, debug-checked `keep_count`).
 
 **M2. Godot loads C++**
-- [ ] 2.0 Download Godot 4.x, pin the `godot-cpp` submodule to the matching version, and build `scons use_mingw=yes`.
+- [x] 2.0 Godot 4.6.2 stable (already on Dexter's machine, `Godot_v4.6.2-stable_win64_console.exe --version` printed `4.6.2.stable.official.71f334935`). `extern/godot-cpp` pinned to tag `godot-4.5-stable` (godot-cpp has no 4.6 branch; an extension built for 4.5 loads in 4.6.2, observed). Built from `gdext/` with `scons platform=windows use_mingw=yes target=template_debug -j8` using MSYS2 g++ 15.2.0: succeeded.
 - [ ] 2.1 `KiteWorld` registers, `step()` runs, and a gray triangle steers with A/D and the mouse.
 
 **M3. Playable slice (placeholder shapes)**
