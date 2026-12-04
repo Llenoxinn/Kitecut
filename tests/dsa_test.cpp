@@ -9,6 +9,7 @@
 #include "../core/dsa/Live.hpp"
 #include "../core/dsa/VectorList.hpp"
 #include "../core/dsa/LinkedList.hpp"
+#include "../core/dsa/Queue.hpp"
 
 static int g_checks = 0;
 static int g_fails = 0;
@@ -197,9 +198,75 @@ static void test_linkedlist() {
     CHECK(dsa::live_allocations() == base);
 }
 
+// --------------------------------------------------------------------- Queue
+
+static void test_queue() {
+    const std::size_t base = dsa::live_allocations();
+    {
+        Queue<int> q;
+        CHECK(q.empty() && q.size() == 0);
+        CHECK_THROWS(q.dequeue(), std::out_of_range);
+        CHECK_THROWS(q.front(), std::out_of_range);
+        CHECK_THROWS(q.at(0), std::out_of_range);
+
+        q.enqueue(1); q.enqueue(2); q.enqueue(3);
+        CHECK(q.size() == 3 && q.front() == 1);
+        CHECK(q.at(0) == 1 && q.at(2) == 3);
+        CHECK_THROWS(q.at(3), std::out_of_range);
+        CHECK(q.dequeue() == 1);
+        CHECK(q.size() == 2 && q.front() == 2 && q.at(1) == 3);
+    }
+
+    // wrap-around, then growth while wrapped
+    {
+        Queue<int> w;
+        for (int i = 0; i < 6; ++i) w.enqueue(i);
+        for (int i = 0; i < 5; ++i) CHECK(w.dequeue() == i);   // leaves [5], head moved
+        for (int i = 6; i <= 12; ++i) w.enqueue(i);            // 8 items, ring is full and wrapped
+        CHECK(w.size() == 8 && w.capacity() == 8);
+        w.enqueue(13);                                         // grow with wrapped data
+        CHECK(w.size() == 9 && w.capacity() == 16);
+        for (std::size_t i = 0; i < w.size(); ++i) CHECK(w.at(i) == 5 + static_cast<int>(i));
+        CHECK(w.total_enqueued() == 14);
+        for (int i = 5; i <= 13; ++i) CHECK(w.dequeue() == i);
+        CHECK(w.empty());
+    }
+
+    // copy / move / assign
+    {
+        Queue<int> q;
+        for (int i = 0; i < 5; ++i) q.enqueue(i);
+        q.dequeue();                                            // head offset, so copy must unwrap
+        Queue<int> copy(q);
+        copy.enqueue(100);
+        CHECK(q.size() == 4 && copy.size() == 5 && copy.at(0) == 1 && copy.at(4) == 100);
+
+        Queue<int> moved(std::move(copy));
+        CHECK(moved.size() == 5 && copy.size() == 0 && copy.empty());
+        copy.enqueue(7);                                        // moved-from is still usable
+        CHECK(copy.size() == 1 && copy.front() == 7);
+
+        Queue<int> a;
+        a = q;
+        CHECK(a.size() == 4 && a.front() == 1);
+        a = std::move(moved);
+        CHECK(a.size() == 5 && a.at(4) == 100);
+    }
+
+    // many items
+    {
+        Queue<int> q;
+        for (int i = 0; i < 1000; ++i) q.enqueue(i);
+        for (int i = 0; i < 1000; ++i) CHECK(q.dequeue() == i);
+        CHECK(q.empty());
+    }
+    CHECK(dsa::live_allocations() == base);
+}
+
 int main() {
     test_vectorlist();
     test_linkedlist();
+    test_queue();
     CHECK(dsa::live_allocations() == 0);   // every structure is gone: zero leaks
 
     std::printf("%d checks, %d failed, live_allocations = %zu\n", g_checks, g_fails, dsa::live_allocations());
