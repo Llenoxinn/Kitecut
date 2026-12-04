@@ -354,8 +354,13 @@ static void test_tail_cut_middle() {
 }
 
 static void test_tail_ignores_bad_anchor() {
+    // An infinite anchor is the dangerous case: the rope is "too long", and without the
+    // guard the ribbon would be pulled to inf/NaN. (A NaN anchor never moves anything.)
     Tail t;
     t.append(1, 5.0f, 5.0f);
+    t.follow(std::numeric_limits<float>::infinity(), 0.0f);
+    CHECK(std::isfinite(t.list().head()->value.x) && std::isfinite(t.list().head()->value.y));
+    CHECK(near(t.list().head()->value.x, 5.0f) && near(t.list().head()->value.y, 5.0f));
     t.follow(std::numeric_limits<float>::quiet_NaN(), 0.0f);
     CHECK(near(t.list().head()->value.x, 5.0f) && near(t.list().head()->value.y, 5.0f));
 }
