@@ -264,6 +264,8 @@ int main() {
     test_reset_wraps_heading();
     test_reset_and_determinism();
     test_non_finite_input();
+    // Standing leak check: trivially true in M2 (KiteSim owns no core/dsa structures yet),
+    // it starts to matter in M3 when the sim holds the tail LinkedList, gust Queue and pools.
     CHECK(dsa::live_allocations() == 0);
 
     std::printf("%d checks, %d failed, live_allocations = %zu\n", g_checks, g_fails, dsa::live_allocations());
