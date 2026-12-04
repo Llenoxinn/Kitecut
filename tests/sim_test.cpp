@@ -263,7 +263,7 @@ static float dist(float ax, float ay, float bx, float by) {
 }
 
 static void test_tail_basics() {
-    const std::size_t base = dsa::live_allocations();
+    const int base = dsa::live_allocations();
     {
         Tail t;
         CHECK(t.length() == 0);
@@ -319,7 +319,7 @@ static void test_tail_slows_turning() {
 }
 
 static void test_tail_cut() {
-    const std::size_t base = dsa::live_allocations();
+    const int base = dsa::live_allocations();
     {
         Tail t;
         for (int i = 0; i < 6; ++i) t.append(1, 0.0f, 0.0f);
@@ -358,7 +358,7 @@ static void test_tail_cut_middle() {
 }
 
 static void test_reset_clears_tail() {
-    const std::size_t base = dsa::live_allocations();
+    const int base = dsa::live_allocations();
     KiteSim s = make_sim(100.0f, 220.0f);
     for (int i = 0; i < 12; ++i) s.add_ribbon(2);
     CHECK(s.tail().length() == 12 && dsa::live_allocations() == base + 12);
@@ -573,6 +573,6 @@ int main() {
     // so every node the tests made must be freed by now.
     CHECK(dsa::live_allocations() == 0);
 
-    std::printf("%d checks, %d failed, live_allocations = %zu\n", g_checks, g_fails, dsa::live_allocations());
+    std::printf("%d checks, %d failed, live_allocations = %d\n", g_checks, g_fails, dsa::live_allocations());
     return g_fails == 0 ? 0 : 1;
 }

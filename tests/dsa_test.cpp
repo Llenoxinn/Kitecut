@@ -23,7 +23,7 @@ static int g_fails = 0;
 // ---------------------------------------------------------------- VectorList
 
 static void test_vectorlist() {
-    const std::size_t base = dsa::live_allocations();
+    const int base = dsa::live_allocations();
     {
         VectorList<int> v;
         CHECK(v.empty() && v.capacity() == 0);
@@ -103,7 +103,7 @@ static bool chain_ok(const Tail &l) {
 }
 
 static void test_linkedlist() {
-    const std::size_t base = dsa::live_allocations();
+    const int base = dsa::live_allocations();
 
     // push_back
     {
@@ -197,7 +197,7 @@ static void test_linkedlist() {
 // --------------------------------------------------------------------- Queue
 
 static void test_queue() {
-    const std::size_t base = dsa::live_allocations();
+    const int base = dsa::live_allocations();
     {
         Queue<int> q;
         CHECK(q.empty() && q.size() == 0 && !q.full());
@@ -254,6 +254,6 @@ int main() {
     test_queue();
     CHECK(dsa::live_allocations() == 0);   // every structure is gone: zero leaks
 
-    std::printf("%d checks, %d failed, live_allocations = %zu\n", g_checks, g_fails, dsa::live_allocations());
+    std::printf("%d checks, %d failed, live_allocations = %d\n", g_checks, g_fails, dsa::live_allocations());
     return g_fails == 0 ? 0 : 1;
 }
