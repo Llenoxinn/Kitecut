@@ -1,9 +1,9 @@
-// core/dsa/LinkedList.hpp - doubly linked list (strict zero-STL).
+// core/dsa/LinkedList.hpp - doubly linked list (strict zero-STL, no exceptions).
 // push_back is O(1). split_after is O(1): it relinks two pointers and hands the
 // cut-off chain back as its own list, so nothing is allocated, copied or freed.
 #pragma once
+#include <cassert>
 #include <cstddef>
-#include <stdexcept>
 #include <utility>
 
 #include "Live.hpp"
@@ -23,13 +23,19 @@ private:
     Node* tail_ = nullptr;
     std::size_t size_ = 0;
 
+    // 1-based position of `node` from the head (size_ + 1 if not found). O(n),
+    // used only by the debug check in split_after.
+    std::size_t position_of(const Node* node) const {
+        std::size_t pos = 1;
+        for (const Node* cur = head_; cur && cur != node; cur = cur->next) ++pos;
+        return pos;
+    }
+
 public:
     LinkedList() = default;
     ~LinkedList() { clear(); }
 
-    // Delegating constructor: once it finishes the object counts as built, so if
-    // copying a value throws midway, the destructor frees the nodes already made.
-    LinkedList(const LinkedList& o) : LinkedList() {
+    LinkedList(const LinkedList& o) {
         for (Node* cur = o.head_; cur; cur = cur->next) push_back(cur->value);
     }
 
@@ -38,7 +44,7 @@ public:
         o.size_ = 0;
     }
 
-    // By-value assignment covers copy-assign and move-assign (see VectorList).
+    // By-value assignment covers copy-assign and move-assign (copy-and-swap).
     LinkedList& operator=(LinkedList o) noexcept {
         std::swap(head_, o.head_);
         std::swap(tail_, o.tail_);
@@ -56,33 +62,21 @@ public:
         return n;
     }
 
-    // Cut the list right after `node`. `node` stays as the new tail; everything
+    // Cut the list right after `node`. `node` becomes the new tail; everything
     // after it is returned as a separate list. `keep_count` is how many nodes
-    // there are from head through `node`, inclusive; the caller already knows it
+    // there are from head through `node`, inclusive. The caller already knows it
     // (each ribbon stores its index), which is what keeps this O(1).
-    //   - node == nullptr or node is the tail: nothing to cut, returns an empty list
-    //     right away (keep_count is not looked at).
-    //   - otherwise keep_count 0 or larger than size() throws std::invalid_argument.
-    //   - in debug builds (NDEBUG not defined) or with DSA_VERIFY_SPLIT defined, a
-    //     keep_count that does not match the node's position throws std::logic_error.
-    //     The check walks the list (O(n)), so release builds skip it and stay O(1).
-    // On a throw the list is not changed.
+    //   - node == nullptr, node is the tail, or keep_count out of range:
+    //     nothing is cut and an empty list comes back.
+    //   - a keep_count that does not match node's position is a programming
+    //     mistake: debug builds stop on the assert (it walks the list, O(n));
+    //     release builds (NDEBUG) skip that walk and trust the caller.
     LinkedList split_after(Node* node, std::size_t keep_count) {
         LinkedList dropped;
         if (!node || !node->next) return dropped;
-        if (keep_count == 0 || keep_count > size_) {
-            throw std::invalid_argument("split_after: keep_count out of range");
-        }
-#if !defined(NDEBUG) || defined(DSA_VERIFY_SPLIT)
-        {
-            std::size_t pos = 1;
-            Node* cur = head_;
-            while (cur && cur != node) { cur = cur->next; ++pos; }
-            if (!cur || pos != keep_count) {
-                throw std::logic_error("split_after: keep_count does not match node position");
-            }
-        }
-#endif
+        if (keep_count == 0 || keep_count >= size_) return dropped;
+        assert(position_of(node) == keep_count && "split_after: keep_count does not match node position");
+
         Node* first_dropped = node->next;
         dropped.head_ = first_dropped;
         dropped.tail_ = tail_;

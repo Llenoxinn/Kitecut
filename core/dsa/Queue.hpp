@@ -1,9 +1,10 @@
-// core/dsa/Queue.hpp - FIFO queue on a circular buffer (strict zero-STL).
+// core/dsa/Queue.hpp - FIFO queue on a circular buffer (strict zero-STL, no exceptions).
 // enqueue and dequeue are O(1) (amortized for enqueue when the buffer doubles).
 // at(i) is a read-only peek at the i-th item from the front (for the gust HUD).
+// T must be default constructible (storage comes from `new T[n]`).
 #pragma once
+#include <cassert>
 #include <cstddef>
-#include <stdexcept>
 #include <utility>
 
 #include "Live.hpp"
@@ -17,7 +18,8 @@ private:
     std::size_t size_ = 0;
     std::size_t total_enqueued_ = 0;
 
-    void grow(std::size_t new_cap) {
+    void grow() {
+        const std::size_t new_cap = cap_ == 0 ? 8 : cap_ * 2;
         T* next = dsa::new_array<T>(new_cap);
         for (std::size_t i = 0; i < size_; ++i) next[i] = std::move(buf_[(head_ + i) % cap_]);
         dsa::delete_array(buf_);
@@ -30,15 +32,10 @@ public:
     Queue() = default;
     ~Queue() { dsa::delete_array(buf_); }
 
-    // Delegates to the default constructor first, so if copying an element
-    // throws, this object already counts as built and its destructor frees the block.
-    Queue(const Queue& o) : Queue() {
-        if (o.cap_ == 0) return;
-        buf_ = dsa::new_array<T>(o.cap_);
-        cap_ = o.cap_;
-        for (std::size_t i = 0; i < o.size_; ++i) buf_[i] = o.buf_[(o.head_ + i) % o.cap_];
-        size_ = o.size_;
-        total_enqueued_ = o.total_enqueued_;
+    Queue(const Queue& o)
+        : buf_(o.cap_ ? dsa::new_array<T>(o.cap_) : nullptr),
+          cap_(o.cap_), head_(0), size_(o.size_), total_enqueued_(o.total_enqueued_) {
+        for (std::size_t i = 0; i < size_; ++i) buf_[i] = o.buf_[(o.head_ + i) % o.cap_];
     }
 
     Queue(Queue&& o) noexcept
@@ -47,7 +44,7 @@ public:
         o.cap_ = o.head_ = o.size_ = o.total_enqueued_ = 0;
     }
 
-    // By-value assignment covers copy-assign and move-assign (see VectorList).
+    // By-value assignment covers copy-assign and move-assign (copy-and-swap).
     Queue& operator=(Queue o) noexcept {
         std::swap(buf_, o.buf_);
         std::swap(cap_, o.cap_);
@@ -58,27 +55,28 @@ public:
     }
 
     void enqueue(T v) {
-        if (size_ == cap_) grow(cap_ == 0 ? 8 : cap_ * 2);
+        if (size_ == cap_) grow();
         buf_[(head_ + size_) % cap_] = std::move(v);
         ++size_;
         ++total_enqueued_;
     }
 
-    T dequeue() {
-        if (size_ == 0) throw std::out_of_range("Queue empty");
-        T v = std::move(buf_[head_]);
+    // Takes the front item into `out`. Returns false (and leaves `out` alone) when empty.
+    bool dequeue(T& out) {
+        if (size_ == 0) return false;
+        out = std::move(buf_[head_]);
         head_ = (head_ + 1) % cap_;
         --size_;
-        return v;
+        return true;
     }
 
     const T& front() const {
-        if (size_ == 0) throw std::out_of_range("Queue empty");
+        assert(size_ > 0 && "Queue::front on an empty queue");
         return buf_[head_];
     }
 
     const T& at(std::size_t i) const {
-        if (i >= size_) throw std::out_of_range("Queue index out of bounds");
+        assert(i < size_ && "Queue::at index out of range");
         return buf_[(head_ + i) % cap_];
     }
 

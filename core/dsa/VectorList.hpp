@@ -1,15 +1,13 @@
-// core/dsa/VectorList.hpp - growable array (strict zero-STL).
+// core/dsa/VectorList.hpp - growable array (strict zero-STL, no exceptions).
 // push_back is amortized O(1), operator[] is O(1), swap_remove is O(1).
 //
-// Element requirements (T should be simple data such as ids, floats or small structs):
+// T should be simple data (ids, floats, small structs):
 //   - T must be default constructible, because storage comes from `new T[n]`.
 //   - Removed elements (pop_back, clear, swap_remove) are not destroyed; the old
 //     value stays in its slot until overwritten or the list dies.
-//   - T's move must not throw: grow() moves every element into a new block and
-//     does not roll back if one of those moves throws.
 #pragma once
+#include <cassert>
 #include <cstddef>
-#include <stdexcept>
 #include <utility>
 
 #include "Live.hpp"
@@ -22,7 +20,8 @@ private:
     std::size_t capacity_ = 0;
     std::size_t resize_count_ = 0;
 
-    void grow(std::size_t new_cap) {
+    void grow() {
+        const std::size_t new_cap = capacity_ == 0 ? 8 : capacity_ * 2;
         T* next = dsa::new_array<T>(new_cap);
         for (std::size_t i = 0; i < size_; ++i) next[i] = std::move(data_[i]);
         dsa::delete_array(data_);
@@ -35,15 +34,10 @@ public:
     VectorList() = default;
     ~VectorList() { dsa::delete_array(data_); }
 
-    // Delegates to the default constructor first, so if copying an element
-    // throws, this object already counts as built and its destructor frees the block.
-    VectorList(const VectorList& o) : VectorList() {
-        if (o.capacity_ == 0) return;
-        data_ = dsa::new_array<T>(o.capacity_);
-        capacity_ = o.capacity_;
-        for (std::size_t i = 0; i < o.size_; ++i) data_[i] = o.data_[i];
-        size_ = o.size_;
-        resize_count_ = o.resize_count_;
+    VectorList(const VectorList& o)
+        : data_(o.capacity_ ? dsa::new_array<T>(o.capacity_) : nullptr),
+          size_(o.size_), capacity_(o.capacity_), resize_count_(o.resize_count_) {
+        for (std::size_t i = 0; i < size_; ++i) data_[i] = o.data_[i];
     }
 
     VectorList(VectorList&& o) noexcept
@@ -52,8 +46,7 @@ public:
         o.size_ = o.capacity_ = o.resize_count_ = 0;
     }
 
-    // One by-value assignment covers both copy-assign (copy, then swap) and
-    // move-assign (move-construct the parameter, then swap).
+    // One by-value assignment covers both copy-assign and move-assign (copy-and-swap).
     VectorList& operator=(VectorList o) noexcept {
         std::swap(data_, o.data_);
         std::swap(size_, o.size_);
@@ -62,10 +55,12 @@ public:
         return *this;
     }
 
+    // `val` may be an element of this same list, and grow() frees the old buffer,
+    // so when growing we copy/move it out first.
     void push_back(const T& val) {
         if (size_ == capacity_) {
-            T copy(val);  // val may live inside our buffer, which grow() frees
-            grow(capacity_ == 0 ? 8 : capacity_ * 2);
+            T copy(val);
+            grow();
             data_[size_++] = std::move(copy);
             return;
         }
@@ -73,30 +68,36 @@ public:
     }
     void push_back(T&& val) {
         if (size_ == capacity_) {
-            T moved(std::move(val));  // val may live inside our buffer, which grow() frees
-            grow(capacity_ == 0 ? 8 : capacity_ * 2);
+            T moved(std::move(val));
+            grow();
             data_[size_++] = std::move(moved);
             return;
         }
         data_[size_++] = std::move(val);
     }
 
-    void pop_back() {
-        if (size_ == 0) throw std::out_of_range("VectorList empty");
+    // Returns false (and does nothing) when the list is empty.
+    bool pop_back() {
+        if (size_ == 0) return false;
         --size_;
+        return true;
     }
 
     // O(1) removal that does not keep order: the last element fills the hole.
-    void swap_remove(std::size_t idx) {
-        if (idx >= size_) throw std::out_of_range("VectorList index out of bounds");
+    // Returns false (and does nothing) for an index out of range.
+    bool swap_remove(std::size_t idx) {
+        if (idx >= size_) return false;
         if (idx != size_ - 1) data_[idx] = std::move(data_[size_ - 1]);
         --size_;
+        return true;
     }
 
-    T& operator[](std::size_t idx) { return data_[idx]; }
-    const T& operator[](std::size_t idx) const { return data_[idx]; }
-    T& at(std::size_t idx) {
-        if (idx >= size_) throw std::out_of_range("VectorList index out of bounds");
+    T& operator[](std::size_t idx) {
+        assert(idx < size_ && "VectorList index out of range");
+        return data_[idx];
+    }
+    const T& operator[](std::size_t idx) const {
+        assert(idx < size_ && "VectorList index out of range");
         return data_[idx];
     }
 
