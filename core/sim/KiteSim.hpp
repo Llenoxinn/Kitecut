@@ -7,6 +7,8 @@
 #pragma once
 #include <cmath>
 
+#include "Tail.hpp"
+
 class KiteSim {
 public:
     struct State {
@@ -18,7 +20,11 @@ public:
 private:
     State state_;
     float speed_ = 0.0f;           // units per second
-    float turn_speed_deg_ = 220.0f;  // degrees per second at full steer
+    float turn_speed_deg_ = 220.0f;  // degrees per second at full steer, with no tail
+    Tail tail_;
+
+    static constexpr float kTailAnchorBack = 24.0f;  // the tail hangs this far behind the kite's centre
+    static constexpr float kDegToRad = 3.14159265358979323846f / 180.0f;
 
     static float wrap_deg(float deg) {
         float w = std::fmod(deg, 360.0f);
@@ -54,8 +60,7 @@ public:
         if (steer > 1.0f) steer = 1.0f;
         if (steer < -1.0f) steer = -1.0f;
 
-        const float heading = wrap_deg(state_.heading_deg + steer * turn_speed_deg_ * dt);
-        const float kDegToRad = 3.14159265358979323846f / 180.0f;
+        const float heading = wrap_deg(state_.heading_deg + steer * effective_turn_speed_deg() * dt);
         const float rad = heading * kDegToRad;
         const float nx = state_.x + std::sin(rad) * speed_ * dt;
         const float ny = state_.y - std::cos(rad) * speed_ * dt;
@@ -66,7 +71,21 @@ public:
         state_.heading_deg = heading;
         state_.x = nx;
         state_.y = ny;
+        tail_.follow(tail_anchor_x(), tail_anchor_y());
     }
+
+    // The point the tail hangs from: kTailAnchorBack behind the kite, opposite the heading.
+    float tail_anchor_x() const { return state_.x - std::sin(state_.heading_deg * kDegToRad) * kTailAnchorBack; }
+    float tail_anchor_y() const { return state_.y + std::cos(state_.heading_deg * kDegToRad) * kTailAnchorBack; }
+
+    // Turn speed with the tail's drag applied: a heavier tail turns slower.
+    float effective_turn_speed_deg() const { return turn_speed_deg_ * Tail::turn_factor(tail_.length()); }
+
+    // Catch a ribbon: it joins the end of the tail.
+    Tail::Node* add_ribbon(int points) { return tail_.append(points, tail_anchor_x(), tail_anchor_y()); }
+
+    Tail& tail() { return tail_; }
+    const Tail& tail() const { return tail_; }
 
     // The steer value (-1..1) that turns toward the point (tx, ty), for mouse steering.
     // It is the signed angle between the heading and the direction to the target,

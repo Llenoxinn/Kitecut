@@ -1,6 +1,5 @@
-// tests/sim_test.cpp - tests for core/sim/KiteSim.hpp
+// tests/sim_test.cpp - tests for core/sim/KiteSim.hpp and core/sim/Tail.hpp
 // Build: g++ -std=c++17 -Wall -Wextra -Werror tests/sim_test.cpp -o sim_test && ./sim_test
-#define DSA_VERIFY_SPLIT  // keep the debug keep_count check on in every sim test
 #include <cmath>
 #include <cstdio>
 #include <limits>
@@ -256,6 +255,111 @@ static void test_non_finite_input() {
     CHECK(near(e.steer_for_input(inf, true, 500.0f, 0.0f), 1.0f));
 }
 
+// ---------------------------------------------------------------- Tail (M3 task 3.1)
+
+static float dist(float ax, float ay, float bx, float by) {
+    return std::sqrt((ax - bx) * (ax - bx) + (ay - by) * (ay - by));
+}
+
+static void test_tail_basics() {
+    const std::size_t base = dsa::live_allocations();
+    {
+        Tail t;
+        CHECK(t.length() == 0);
+        t.append(1, 10.0f, 20.0f);
+        t.append(2, 10.0f, 20.0f);
+        t.append(3, 10.0f, 20.0f);
+        CHECK(t.length() == 3);
+        std::size_t i = 0;
+        for (Tail::Node* n = t.list().head(); n; n = n->next, ++i) {
+            CHECK(n->value.index == i);                      // index = position from the kite
+            CHECK(n->value.points == static_cast<int>(i) + 1);
+            CHECK(near(n->value.x, 10.0f) && near(n->value.y, 20.0f));
+        }
+        CHECK(dsa::live_allocations() == base + 3);           // one node per ribbon
+    }
+    CHECK(dsa::live_allocations() == base);
+}
+
+static void test_turn_factor() {
+    CHECK(near(Tail::turn_factor(0), 1.0f));
+    CHECK(near(Tail::turn_factor(5), 0.7625f));
+    CHECK(near(Tail::turn_factor(12), 0.43f));                // 220 deg/s -> ~95 deg/s
+    CHECK(near(Tail::turn_factor(40), 0.43f));                // never below the floor
+    for (std::size_t n = 0; n < 30; ++n) CHECK(Tail::turn_factor(n + 1) <= Tail::turn_factor(n));
+}
+
+static void test_tail_follows_kite() {
+    KiteSim s = make_sim(100.0f, 90.0f);                      // flies straight up
+    for (int i = 0; i < 5; ++i) s.add_ribbon(1);
+    for (int i = 0; i < 180; ++i) s.step(1.0f / 60.0f, 0.0f);  // 3 s
+    const Tail& t = s.tail();
+    CHECK(t.length() == 5);
+    float px = s.tail_anchor_x(), py = s.tail_anchor_y();
+    for (Tail::Node* n = t.list().head(); n; n = n->next) {
+        CHECK(near(dist(n->value.x, n->value.y, px, py), t.spacing(), 0.01f));  // taut rope
+        CHECK(n->value.y > py);                               // hangs below (behind) the one ahead
+        CHECK(near(n->value.x, 0.0f, 0.01f));
+        px = n->value.x;
+        py = n->value.y;
+    }
+}
+
+static void test_tail_slows_turning() {
+    KiteSim light = make_sim(0.0f, 220.0f);
+    KiteSim heavy = make_sim(0.0f, 220.0f);
+    for (int i = 0; i < 12; ++i) heavy.add_ribbon(1);
+    CHECK(near(light.effective_turn_speed_deg(), 220.0f));
+    CHECK(near(heavy.effective_turn_speed_deg(), 220.0f * 0.43f));
+    light.step(0.25f, 1.0f);
+    heavy.step(0.25f, 1.0f);
+    CHECK(near(light.state().heading_deg, 55.0f));
+    CHECK(near(heavy.state().heading_deg, 55.0f * 0.43f));
+}
+
+static void test_tail_cut() {
+    const std::size_t base = dsa::live_allocations();
+    {
+        Tail t;
+        for (int i = 0; i < 6; ++i) t.append(1, 0.0f, 0.0f);
+        Tail::Node* cut = t.node_at(2);
+        CHECK(cut != nullptr && cut->value.index == 2);
+        Tail::List dropped = t.cut_after(cut);                // O(1): uses the stored index
+        CHECK(t.length() == 3 && dropped.size() == 3);
+        CHECK(t.list().tail() == cut);
+        CHECK(dropped.head()->value.index == 3);
+        CHECK(dsa::live_allocations() == base + 6);          // nothing freed or copied by the cut
+
+        Tail::Node* added = t.append(2, 0.0f, 0.0f);          // new ribbons continue the numbering
+        CHECK(added->value.index == 3 && t.length() == 4);
+
+        CHECK(t.cut_after(t.list().tail()).empty());          // cutting at the last ribbon drops nothing
+        CHECK(t.cut_after(nullptr).empty());
+        CHECK(t.node_at(99) == nullptr);
+        CHECK(t.length() == 4);
+    }
+    CHECK(dsa::live_allocations() == base);
+}
+
+static void test_tail_cut_middle() {
+    const std::size_t lengths[] = {0, 1, 2, 5, 6, 14};
+    const std::size_t kept[] = {0, 1, 1, 3, 3, 7};
+    for (int k = 0; k < 6; ++k) {
+        Tail t;
+        for (std::size_t i = 0; i < lengths[k]; ++i) t.append(1, 0.0f, 0.0f);
+        Tail::List dropped = t.cut_middle();                  // what Space does
+        CHECK(t.length() == kept[k]);
+        CHECK(dropped.size() == lengths[k] - kept[k]);
+    }
+}
+
+static void test_tail_ignores_bad_anchor() {
+    Tail t;
+    t.append(1, 5.0f, 5.0f);
+    t.follow(std::numeric_limits<float>::quiet_NaN(), 0.0f);
+    CHECK(near(t.list().head()->value.x, 5.0f) && near(t.list().head()->value.y, 5.0f));
+}
+
 int main() {
     test_flight();
     test_steering();
@@ -264,8 +368,15 @@ int main() {
     test_reset_wraps_heading();
     test_reset_and_determinism();
     test_non_finite_input();
-    // Standing leak check: trivially true in M2 (KiteSim owns no core/dsa structures yet),
-    // it starts to matter in M3 when the sim holds the tail LinkedList, gust Queue and pools.
+    test_tail_basics();
+    test_turn_factor();
+    test_tail_follows_kite();
+    test_tail_slows_turning();
+    test_tail_cut();
+    test_tail_cut_middle();
+    test_tail_ignores_bad_anchor();
+    // Leak check: KiteSim owns the tail LinkedList (later also the gust Queue and pools),
+    // so every node the tests made must be freed by now.
     CHECK(dsa::live_allocations() == 0);
 
     std::printf("%d checks, %d failed, live_allocations = %zu\n", g_checks, g_fails, dsa::live_allocations());

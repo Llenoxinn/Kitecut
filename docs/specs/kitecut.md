@@ -119,7 +119,7 @@ Powerpuff-style, **no original characters, names or logos**.
 - [x] 2.1 `KiteWorld` registers, `step()` runs, and a gray triangle steers with A/D and the mouse. (Headless checks in Godot 4.6.2; Dexter saw the kite moving in the editor on 2026-12-04.)
 
 **M3. Playable slice (placeholder shapes)**
-- [ ] 3.1 `Tail`: ribbons follow the leader; turn speed depends on length.
+- [x] 3.1 `Tail`: ribbons follow the leader; turn speed depends on length. (`core/sim/Tail.hpp`: LinkedList of ribbons with stored index, 28 px rope, turn factor `max(0.43, 1 - 0.0475 * length)`, `cut_after`/`cut_middle`; wired into `KiteSim`.)
 - [ ] 3.2 Ribbon spawn and pickup; score = points × length.
 - [ ] 3.3 Snip (Space, or click a ribbon) → decoy chain drifts down.
 - [ ] 3.4 `Gusts` queue + HUD strip showing the next 3.
