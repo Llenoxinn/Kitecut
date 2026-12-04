@@ -54,8 +54,8 @@ Planned layout:
 
 ```
 core/dsa/    VectorList.hpp LinkedList.hpp Queue.hpp BinaryHeap.hpp  (HashTable.hpp = stretch)
-core/sim/    KiteSim.hpp/.cpp  Tail.hpp  Gusts.hpp  Rivals.hpp  Rng.hpp
-gdext/src/   kite_world.hpp/.cpp  register_types.cpp
+core/sim/    KiteSim.hpp (header-only, exists)  Tail.hpp  Gusts.hpp  Rivals.hpp  Rng.hpp  (planned)
+gdext/src/   kite_world.h/.cpp  register_types.h/.cpp
 godot/       project.godot  kitecut.gdextension  scenes/  scripts/  (art is drawn in code)
 tests/       dsa_test.cpp  sim_test.cpp
 extern/godot-cpp   (git submodule, pinned to the same minor version as the Godot editor)
@@ -65,7 +65,7 @@ docs/specs/  kitecut.md
 **Boundary rules**
 - `core/` never includes a Godot header, so it compiles and tests with plain `g++`.
 - Godot calls `KiteWorld.step(delta)` from `_physics_process` (fixed 60 Hz). The sim uses its own seeded xorshift RNG, so tests are reproducible.
-- Input goes in via `set_input(steer: float, snip: bool, click_pos: Vector2)`. `steer` is -1..1 from A/D, or from the mouse: the signed angle from heading toward the cursor, clamped.
+- Input goes in via `set_input(steer: float, mouse_active: bool, mouse_pos: Vector2)` (M2). `steer` is -1..1 from A/D or the arrow keys; when it is 0 and the mouse is active, `KiteSim::steer_for_input` steers toward `mouse_pos` (signed angle from heading, full steer at 45 degrees). M3 adds the snip input (`snip: bool`, `click_pos: Vector2`).
 - State comes out as a `PackedFloat32Array` snapshot (stride 6: `kind, id, x, y, angle, state`) plus signals: `ribbon_caught`, `tail_snipped`, `hit_taken`, `game_over`. Godot uses the signals for juice only (shake, POW burst).
 - Tunables (turn rate, gust strength, speeds) are exposed as Godot properties, so game feel can be tuned in the editor without recompiling.
 
@@ -116,7 +116,7 @@ Powerpuff-style, **no original characters, names or logos**.
 
 **M2. Godot loads C++**
 - [x] 2.0 Godot 4.6.2 stable (already on Dexter's machine, `Godot_v4.6.2-stable_win64_console.exe --version` printed `4.6.2.stable.official.71f334935`). `extern/godot-cpp` pinned to tag `godot-4.5-stable` (godot-cpp has no 4.6 branch; an extension built for 4.5 loads in 4.6.2, observed). Built from `gdext/` with `scons platform=windows use_mingw=yes target=template_debug -j8` using MSYS2 g++ 15.2.0: succeeded.
-- [ ] 2.1 `KiteWorld` registers, `step()` runs, and a gray triangle steers with A/D and the mouse.
+- [x] 2.1 `KiteWorld` registers, `step()` runs, and a gray triangle steers with A/D and the mouse. (Headless checks in Godot 4.6.2; Dexter saw the kite moving in the editor on 2026-12-04.)
 
 **M3. Playable slice (placeholder shapes)**
 - [ ] 3.1 `Tail`: ribbons follow the leader; turn speed depends on length.
