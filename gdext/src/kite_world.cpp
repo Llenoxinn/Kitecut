@@ -36,10 +36,7 @@ void KiteWorld::reset(float x, float y, float heading_deg) {
 }
 
 void KiteWorld::step(double delta) {
-    float steer = steer_;
-    if (steer == 0.0f && mouse_active_) {
-        steer = sim_.steer_toward(mouse_pos_.x, mouse_pos_.y);
-    }
+    const float steer = sim_.steer_for_input(steer_, mouse_active_, mouse_pos_.x, mouse_pos_.y);
     sim_.step(static_cast<float>(delta), steer);
 }
 

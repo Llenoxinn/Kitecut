@@ -71,6 +71,14 @@ public:
         return steer;
     }
 
+    // Which steer value to use this frame. A pressed key (key_steer != 0) always wins;
+    // otherwise, if the mouse is active, steer toward it; otherwise fly straight.
+    float steer_for_input(float key_steer, bool mouse_active, float mouse_x, float mouse_y) const {
+        if (key_steer != 0.0f) return key_steer;
+        if (mouse_active) return steer_toward(mouse_x, mouse_y);
+        return 0.0f;
+    }
+
     const State& state() const { return state_; }
     float speed() const { return speed_; }
     float turn_speed_deg() const { return turn_speed_deg_; }

@@ -106,6 +106,29 @@ static void test_steer_toward() {
     CHECK(near(f.steer_toward(10.0f, -200.0f), gentle));         // 10 right, 100 up from (0,-100)
 }
 
+static void test_steer_for_input() {
+    KiteSim s = make_sim(0.0f, 90.0f);   // at (0,0), heading 0
+
+    // a pressed key wins over the mouse, even when the mouse points the other way
+    CHECK(near(s.steer_for_input(-1.0f, true, 500.0f, 0.0f), -1.0f));
+    CHECK(near(s.steer_for_input(0.25f, true, -500.0f, 0.0f), 0.25f));
+
+    // no key and an active mouse: steer toward the mouse
+    CHECK(near(s.steer_for_input(0.0f, true, 500.0f, 0.0f), 1.0f));
+    CHECK(near(s.steer_for_input(0.0f, true, -500.0f, 0.0f), -1.0f));
+    CHECK(near(s.steer_for_input(0.0f, true, 0.0f, -500.0f), 0.0f));
+
+    // no key and no mouse: fly straight
+    CHECK(near(s.steer_for_input(0.0f, false, 500.0f, 0.0f), 0.0f));
+
+    // the chosen value drives step() the same way as passing it directly
+    KiteSim a = make_sim(0.0f, 90.0f);
+    KiteSim b = make_sim(0.0f, 90.0f);
+    a.step(0.5f, a.steer_for_input(0.0f, true, 500.0f, 0.0f));
+    b.step(0.5f, 1.0f);
+    CHECK(near(a.state().heading_deg, b.state().heading_deg));
+}
+
 static void test_reset_wraps_heading() {
     KiteSim s;
     s.reset(0.0f, 0.0f, -90.0f);
@@ -174,6 +197,7 @@ int main() {
     test_flight();
     test_steering();
     test_steer_toward();
+    test_steer_for_input();
     test_reset_wraps_heading();
     test_reset_and_determinism();
     test_non_finite_input();
