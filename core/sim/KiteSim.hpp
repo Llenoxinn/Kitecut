@@ -1,0 +1,102 @@
+// core/sim/KiteSim.hpp - the kite's flight: constant speed along a heading that
+// turns with the steer input. Pure C++17: no engine includes (rule P2).
+//
+// Screen convention: x grows to the right, y grows downward. Heading 0 degrees
+// points up the screen (negative y), 90 points right (positive x), so a positive
+// steer turns clockwise as seen on screen.
+#pragma once
+#include <cmath>
+
+class KiteSim {
+public:
+    struct State {
+        float x = 0.0f;
+        float y = 0.0f;
+        float heading_deg = 0.0f;  // always in [0, 360)
+    };
+
+private:
+    State state_;
+    float speed_ = 0.0f;           // units per second
+    float turn_speed_deg_ = 220.0f;  // degrees per second at full steer
+
+    static float wrap_deg(float deg) {
+        float w = std::fmod(deg, 360.0f);
+        if (w < 0.0f) w += 360.0f;
+        if (w >= 360.0f) w = 0.0f;  // a tiny negative value can round up to exactly 360
+        return w;
+    }
+
+public:
+    // A reset with any NaN or infinite value is ignored and the state stays as it was.
+    void reset(float x, float y, float heading_deg) {
+        if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(heading_deg)) return;
+        state_.x = x;
+        state_.y = y;
+        state_.heading_deg = wrap_deg(heading_deg);
+    }
+
+    // A NaN or infinite value is ignored and the previous setting is kept.
+    void set_speed(float units_per_second) {
+        if (std::isfinite(units_per_second)) speed_ = units_per_second;
+    }
+    void set_turn_speed_deg(float deg_per_second) {
+        if (std::isfinite(deg_per_second)) turn_speed_deg_ = deg_per_second;
+    }
+
+    // Advance by dt seconds. steer is clamped to -1 (full left) .. +1 (full right).
+    // A zero, negative, NaN or infinite dt changes nothing. A NaN or infinite steer
+    // counts as 0. If the result would not be finite (an overflow from huge values),
+    // the step is skipped. So the position and heading are always finite.
+    void step(float dt, float steer) {
+        if (!(dt > 0.0f) || !std::isfinite(dt)) return;
+        if (!std::isfinite(steer)) steer = 0.0f;
+        if (steer > 1.0f) steer = 1.0f;
+        if (steer < -1.0f) steer = -1.0f;
+
+        const float heading = wrap_deg(state_.heading_deg + steer * turn_speed_deg_ * dt);
+        const float kDegToRad = 3.14159265358979323846f / 180.0f;
+        const float rad = heading * kDegToRad;
+        const float nx = state_.x + std::sin(rad) * speed_ * dt;
+        const float ny = state_.y - std::cos(rad) * speed_ * dt;
+
+        // Huge finite settings or dt can overflow to inf or NaN. Then skip the whole
+        // step, so the state is always finite.
+        if (!std::isfinite(heading) || !std::isfinite(nx) || !std::isfinite(ny)) return;
+        state_.heading_deg = heading;
+        state_.x = nx;
+        state_.y = ny;
+    }
+
+    // The steer value (-1..1) that turns toward the point (tx, ty), for mouse steering.
+    // It is the signed angle between the heading and the direction to the target,
+    // taken the short way round, and reaches full steer at 45 degrees or more off.
+    // A target exactly on the kite gives 0.
+    float steer_toward(float tx, float ty) const {
+        if (!std::isfinite(tx) || !std::isfinite(ty)) return 0.0f;  // a bad target means no steer
+        const float dx = tx - state_.x;
+        const float dy = ty - state_.y;
+        if (dx == 0.0f && dy == 0.0f) return 0.0f;
+        const float kRadToDeg = 180.0f / 3.14159265358979323846f;
+        const float target_deg = std::atan2(dx, -dy) * kRadToDeg;  // 0 = up, 90 = right
+        const float diff = wrap_deg(target_deg - state_.heading_deg + 180.0f) - 180.0f;  // [-180, 180)
+        float steer = diff / 45.0f;
+        if (steer > 1.0f) steer = 1.0f;
+        if (steer < -1.0f) steer = -1.0f;
+        return steer;
+    }
+
+    // Which steer value to use this frame. A pressed key (key_steer != 0) always wins;
+    // otherwise, if the mouse is active, steer toward it; otherwise fly straight.
+    // A NaN or infinite key_steer does not count as a pressed key. Keys are exactly
+    // -1, 0 or 1, so there is no deadzone; analog input would need one here.
+    float steer_for_input(float key_steer, bool mouse_active, float mouse_x, float mouse_y) const {
+        if (std::isfinite(key_steer) && key_steer != 0.0f) return key_steer;
+        if (mouse_active) return steer_toward(mouse_x, mouse_y);
+        return 0.0f;
+    }
+
+    const State& state() const { return state_; }
+    float speed() const { return speed_; }
+    float turn_speed_deg() const { return turn_speed_deg_; }
+};
