@@ -109,7 +109,7 @@ public:
     static constexpr float kSpawnInterval = 0.8f;       // seconds between new sky ribbons
     static constexpr int kMaxFloating = 12;     // pool cap
     static constexpr float kDespawnPad = 80.0f;         // removed this far outside the arena
-    static constexpr float kCatchRadius = 36.0f;        // how close the kite must pass to catch
+    static constexpr float kCatchRadius = 50.0f;        // how close the kite must pass to catch (matches the kite art)
 
     int score() const { return score_; }
 
