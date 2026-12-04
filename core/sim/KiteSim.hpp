@@ -9,6 +9,7 @@
 
 #include <cstdint>
 
+#include "../dsa/MinHeap.hpp"
 #include "../dsa/Queue.hpp"
 #include "../dsa/VectorList.hpp"
 #include "Rng.hpp"
@@ -29,6 +30,19 @@ public:
     struct Gust {
         int dir = 1;            // -1 = blows left, +1 = blows right
         float strength = 150.0f;
+    };
+
+    // A rival kite. It flies like ours (heading + constant speed) toward the target
+    // it picked from a MinHeap of candidates.
+    struct Rival {
+        float x = 0.0f;
+        float y = 0.0f;
+        float heading = 180.0f;
+        float pause = 0.0f;         // seconds left chewing a decoy or stunned after a hit
+        float retarget = 0.0f;      // seconds until it picks a target again
+        float cut_cooldown = 0.0f;  // seconds before it can cut a tail again
+        int target_kind = 0;        // kTargetKite or kTargetDecoy
+        int target_index = -1;      // decoy slot when target_kind == kTargetDecoy
     };
 
     struct State {
@@ -81,6 +95,134 @@ private:
             gusts_arrived_++;
             gust_timer_ += rng_.range(kGustGapMin, kGustGapMax);
             gusts_.enqueue(random_gust()); // a new one joins at the back
+        }
+    }
+
+    // Rivals and hearts.
+    bool rivals_enabled_ = false;    // the game turns them on; most tests leave them off
+    VectorList<Rival> rivals_;
+    float elapsed_ = 0.0f;           // seconds since reset (drives the rival schedule)
+    int hearts_ = kHearts;
+    float invuln_ = 0.0f;            // seconds of safety left after a hit
+    bool game_over_ = false;
+
+    // A candidate target in a rival's MinHeap: cheaper is better.
+    struct Target {
+        float cost;
+        int kind;
+        int index;
+        bool operator<(const Target& o) const { return cost < o.cost; }
+    };
+
+    static float dist(float ax, float ay, float bx, float by) {
+        return std::sqrt((ax - bx) * (ax - bx) + (ay - by) * (ay - by));
+    }
+
+    bool decoy_claimed(int decoy, int except) const {
+        for (int j = 0; j < rivals_.size(); j++) {
+            const Rival& o = rivals_.get(j);
+            if (j != except && o.target_kind == kTargetDecoy && o.target_index == decoy) return true;
+        }
+        return false;
+    }
+
+    // Build a MinHeap of every target (the kite, every decoy) with
+    // cost = distance / value (a decoy is worth kDecoyValue, the kite 1), then pop
+    // the cheapest. If another rival already chases that decoy, pop the next one,
+    // so rivals spread out. The kite is never "claimed", so the loop always ends.
+    void choose_target(int r) {
+        Rival& rv = rivals_.get(r);
+        MinHeap<Target> heap;
+        heap.insert(Target{dist(rv.x, rv.y, state_.x, state_.y), kTargetKite, -1});
+        for (int i = 0; i < decoys_.size(); i++) {
+            const Floating& d = decoys_.get(i);
+            heap.insert(Target{dist(rv.x, rv.y, d.x, d.y) / kDecoyValue, kTargetDecoy, i});
+        }
+        Target t{0.0f, kTargetKite, -1};
+        while (heap.extractMin(t)) {
+            if (t.kind == kTargetKite || !decoy_claimed(t.index, r)) break;
+        }
+        rv.target_kind = t.kind;
+        rv.target_index = t.index;
+    }
+
+    void retarget_all() {
+        for (int j = 0; j < rivals_.size(); j++) rivals_.get(j).retarget = 0.0f;
+    }
+
+    // Index of the tail ribbon within kTailHitRadius of (x, y), or -1.
+    int tail_ribbon_near(float x, float y) const {
+        for (Tail::Node* p = tail_.list().getHead(); p; p = p->next) {
+            if (dist(p->data.x, p->data.y, x, y) < kTailHitRadius) return p->data.index;
+        }
+        return -1;
+    }
+
+    void update_rivals(float dt) {
+        if (!rivals_enabled_ || !has_arena()) return;
+        elapsed_ += dt;
+        while (rivals_.size() < rivals_wanted(elapsed_)) {
+            spawn_rival(rng_.range(200.0f, arena_w_ - 200.0f), -60.0f, 180.0f);
+        }
+        if (invuln_ > 0.0f) invuln_ -= dt;
+
+        // Move every rival toward its target.
+        for (int r = 0; r < rivals_.size(); r++) {
+            Rival& rv = rivals_.get(r);
+            if (rv.cut_cooldown > 0.0f) rv.cut_cooldown -= dt;
+            if (rv.pause > 0.0f) {
+                rv.pause -= dt;
+                continue;
+            }
+            rv.retarget -= dt;
+            const bool lost = rv.target_kind == kTargetDecoy && rv.target_index >= decoys_.size();
+            if (rv.retarget <= 0.0f || lost) {
+                choose_target(r);
+                rv.retarget = kRetargetEvery;
+            }
+            float tx = state_.x, ty = state_.y;
+            if (rv.target_kind == kTargetDecoy) {
+                tx = decoys_.get(rv.target_index).x;
+                ty = decoys_.get(rv.target_index).y;
+            }
+            const float steer = steer_from(rv.x, rv.y, rv.heading, tx, ty);
+            rv.heading = wrap_deg(rv.heading + steer * kRivalTurnDeg * dt);
+            rv.x += std::sin(rv.heading * kDegToRad) * kRivalSpeed * dt;
+            rv.y -= std::cos(rv.heading * kDegToRad) * kRivalSpeed * dt;
+        }
+
+        // Collisions: eat a decoy, else hit the kite, else cut the tail.
+        for (int r = 0; r < rivals_.size(); r++) {
+            Rival& rv = rivals_.get(r);
+            if (rv.pause > 0.0f) continue;
+            bool ate = false;
+            for (int j = decoys_.size() - 1; j >= 0; j--) {
+                if (dist(rv.x, rv.y, decoys_.get(j).x, decoys_.get(j).y) < kEatRadius) {
+                    decoys_.removeSwap(j);   // slots moved, so everyone re-picks a target
+                    rv.pause = kEatPause;
+                    retarget_all();
+                    ate = true;
+                    break;
+                }
+            }
+            if (ate) continue;
+            if (invuln_ <= 0.0f && dist(rv.x, rv.y, state_.x, state_.y) < kRivalHitRadius) {
+                hearts_--;
+                invuln_ = kInvulnTime;
+                rv.pause = kStunPause;
+                if (hearts_ <= 0) {
+                    hearts_ = 0;
+                    game_over_ = true;
+                }
+                continue;
+            }
+            if (rv.cut_cooldown <= 0.0f) {
+                const int idx = tail_ribbon_near(rv.x, rv.y);
+                if (idx >= 0 && snip_at(idx) > 0) {   // a forced snip: cut after the touched ribbon
+                    rv.cut_cooldown = kCutCooldown;
+                    retarget_all();                   // fresh bait just dropped
+                }
+            }
         }
     }
 
@@ -170,6 +312,22 @@ private:
         return w;
     }
 
+    // Steer (-1..1) for something at (x, y) facing `heading` to turn toward (tx, ty):
+    // the signed angle the short way round, full steer at 45 degrees or more.
+    static float steer_from(float x, float y, float heading, float tx, float ty) {
+        if (!std::isfinite(tx) || !std::isfinite(ty)) return 0.0f;
+        const float dx = tx - x;
+        const float dy = ty - y;
+        if (dx == 0.0f && dy == 0.0f) return 0.0f;
+        const float kRadToDeg = 180.0f / 3.14159265358979323846f;
+        const float target_deg = std::atan2(dx, -dy) * kRadToDeg;  // 0 = up, 90 = right
+        const float diff = wrap_deg(target_deg - heading + 180.0f) - 180.0f;  // [-180, 180)
+        float steer = diff / 45.0f;
+        if (steer > 1.0f) steer = 1.0f;
+        if (steer < -1.0f) steer = -1.0f;
+        return steer;
+    }
+
 public:
     // How close to an arena edge (or the roofline at the bottom) the kite may get
     // before the arena takes over the steering and turns it back toward the middle.
@@ -193,6 +351,50 @@ public:
     bool gust_active() const { return active_left_ > 0.0f; }
     const Gust& active_gust() const { return active_; }
     int gusts_arrived() const { return gusts_arrived_; }
+
+    static constexpr int kTargetKite = 0;
+    static constexpr int kTargetDecoy = 1;
+    static constexpr int kMaxRivals = 3;
+    static constexpr float kRivalFirstAt = 3.0f;        // seconds of calm before the first rival
+    static constexpr float kRivalSecondAt = 45.0f;
+    static constexpr float kRivalThirdAt = 90.0f;
+    static constexpr float kRivalSpeed = 230.0f;
+    static constexpr float kRivalTurnDeg = 150.0f;
+    static constexpr float kRetargetEvery = 0.25f;      // seconds between heap picks
+    static constexpr float kDecoyValue = 3.0f;          // a decoy looks 3x closer than the kite
+    static constexpr int kHearts = 3;
+    static constexpr float kInvulnTime = 1.5f;          // safe time after losing a heart
+    static constexpr float kRivalHitRadius = 46.0f;     // rival touches the kite
+    static constexpr float kEatRadius = 36.0f;          // rival grabs a decoy
+    static constexpr float kEatPause = 2.0f;
+    static constexpr float kStunPause = 1.0f;           // a rival that hit the kite backs off
+    static constexpr float kTailHitRadius = 26.0f;      // rival touches a tail ribbon
+    static constexpr float kCutCooldown = 0.6f;
+
+    // How many rivals should be in the sky `elapsed` seconds into a round.
+    static int rivals_wanted(float elapsed) {
+        if (elapsed >= kRivalThirdAt) return 3;
+        if (elapsed >= kRivalSecondAt) return 2;
+        if (elapsed >= kRivalFirstAt) return 1;
+        return 0;
+    }
+
+    void set_rivals_enabled(bool on) { rivals_enabled_ = on; }
+
+    // Put a rival in the sky (also used by tests and the F2 demo). Ignored when 3 are up.
+    void spawn_rival(float x, float y, float heading_deg) {
+        if (rivals_.size() >= kMaxRivals) return;
+        Rival rv;
+        rv.x = x;
+        rv.y = y;
+        rv.heading = wrap_deg(heading_deg);
+        rivals_.push_back(rv);
+    }
+
+    const VectorList<Rival>& rivals() const { return rivals_; }
+    int hearts() const { return hearts_; }
+    bool invulnerable() const { return invuln_ > 0.0f; }
+    bool game_over() const { return game_over_; }
 
     static constexpr float kDecoyGravity = 220.0f;      // decoys fall faster and faster
     static constexpr int kMaxDecoys = 32;               // pool cap (no arena means they never fall out)
@@ -268,6 +470,11 @@ public:
         gust_timer_ = kFirstGustDelay;
         active_left_ = 0.0f;
         gusts_arrived_ = 0;
+        rivals_.clear();
+        elapsed_ = 0.0f;
+        hearts_ = kHearts;
+        invuln_ = 0.0f;
+        game_over_ = false;
         spawn_timer_ = 0.0f;
         score_ = 0;
         state_.x = x;
@@ -288,6 +495,7 @@ public:
     // counts as 0. If the result would not be finite (an overflow from huge values),
     // the step is skipped. So the position and heading are always finite.
     void step(float dt, float steer) {
+        if (game_over_) return;  // out of hearts: the round is frozen until reset
         if (!(dt > 0.0f) || !std::isfinite(dt)) return;
         if (!std::isfinite(steer)) steer = 0.0f;
         if (steer > 1.0f) steer = 1.0f;
@@ -322,6 +530,7 @@ public:
         update_decoys(dt);
         update_gusts(dt);
         catch_floating();
+        update_rivals(dt);
     }
 
     bool in_edge_margin() const {
@@ -347,17 +556,7 @@ public:
     // taken the short way round, and reaches full steer at 45 degrees or more off.
     // A target exactly on the kite gives 0.
     float steer_toward(float tx, float ty) const {
-        if (!std::isfinite(tx) || !std::isfinite(ty)) return 0.0f;  // a bad target means no steer
-        const float dx = tx - state_.x;
-        const float dy = ty - state_.y;
-        if (dx == 0.0f && dy == 0.0f) return 0.0f;
-        const float kRadToDeg = 180.0f / 3.14159265358979323846f;
-        const float target_deg = std::atan2(dx, -dy) * kRadToDeg;  // 0 = up, 90 = right
-        const float diff = wrap_deg(target_deg - state_.heading_deg + 180.0f) - 180.0f;  // [-180, 180)
-        float steer = diff / 45.0f;
-        if (steer > 1.0f) steer = 1.0f;
-        if (steer < -1.0f) steer = -1.0f;
-        return steer;
+        return steer_from(state_.x, state_.y, state_.heading_deg, tx, ty);  // a bad target gives 0
     }
 
     // Which steer value to use this frame. A pressed key (key_steer != 0) always wins;

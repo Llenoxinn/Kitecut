@@ -722,6 +722,120 @@ static void test_gusts_deterministic_and_reset() {
     CHECK(a.gusts().size() == 0 && a.gusts_arrived() == 0 && !a.gust_active());
 }
 
+// ---------------------------------------------------------------- Rivals (M3 task 3.5)
+
+static KiteSim make_rival_sim(std::uint32_t seed) {
+    KiteSim s = make_arena_sim(seed);                        // kite parked at (960, 540)
+    s.set_rivals_enabled(true);
+    return s;
+}
+
+static void test_rivals_arrive_over_time() {
+    KiteSim off = make_arena_sim(31);                        // rivals are off unless the game turns them on
+    run(off, 5.0f);
+    CHECK(off.rivals().size() == 0);
+
+    // the schedule: 0, then 1 after a calm start, 2 at 45 s, 3 at 90 s, never more
+    CHECK(KiteSim::rivals_wanted(KiteSim::kRivalFirstAt - 0.1f) == 0);
+    CHECK(KiteSim::rivals_wanted(KiteSim::kRivalFirstAt + 0.1f) == 1);
+    CHECK(KiteSim::rivals_wanted(KiteSim::kRivalSecondAt + 0.1f) == 2);
+    CHECK(KiteSim::rivals_wanted(KiteSim::kRivalThirdAt + 0.1f) == KiteSim::kMaxRivals);
+    CHECK(KiteSim::rivals_wanted(1000.0f) == KiteSim::kMaxRivals);
+
+    // and the live sim follows it
+    KiteSim s = make_rival_sim(31);
+    run(s, KiteSim::kRivalFirstAt - 0.2f);
+    CHECK(s.rivals().size() == 0);                           // a calm start
+    run(s, 0.4f);
+    CHECK(s.rivals().size() == 1);
+    bool capped = true;
+    for (int i = 0; i < 120 * 60; ++i) {                     // even if the kite gets knocked out, never more than 3
+        s.step(1.0f / 60.0f, 0.0f);
+        capped = capped && s.rivals().size() <= KiteSim::kMaxRivals;
+    }
+    CHECK(capped);
+}
+
+static void test_rival_prefers_decoy() {
+    KiteSim s = make_rival_sim(32);
+    for (int i = 0; i < 2; ++i) s.add_ribbon(1);
+    s.snip();                                                // one decoy right next to the kite
+    s.spawn_rival(500.0f, 200.0f, 90.0f);                    // about as far from the decoy as from the kite
+    s.step(1.0f / 60.0f, 0.0f);
+    CHECK(s.rivals().get(0).target_kind == KiteSim::kTargetDecoy);   // cost = distance / 3 beats distance / 1
+}
+
+static void test_rivals_spread_over_decoys() {
+    KiteSim s = make_rival_sim(33);
+    for (int i = 0; i < 2; ++i) s.add_ribbon(1);
+    s.snip();                                                // exactly one decoy
+    s.spawn_rival(500.0f, 200.0f, 90.0f);
+    s.spawn_rival(1400.0f, 200.0f, 270.0f);
+    s.step(1.0f / 60.0f, 0.0f);
+    const int a = s.rivals().get(0).target_kind, b = s.rivals().get(1).target_kind;
+    CHECK(a != b);                                           // one takes the bait, the next-best (heap pop) is the kite
+    CHECK(a == KiteSim::kTargetDecoy || b == KiteSim::kTargetDecoy);
+}
+
+static void test_rival_eats_decoy() {
+    KiteSim s = make_rival_sim(34);
+    for (int i = 0; i < 2; ++i) s.add_ribbon(1);
+    s.snip();
+    const KiteSim::Floating d = s.decoys().get(0);
+    s.spawn_rival(d.x, d.y, 0.0f);                           // right on the bait
+    s.step(1.0f / 60.0f, 0.0f);
+    CHECK(s.decoys().size() == 0);                           // eaten
+    CHECK(s.rivals().get(0).pause > 0.0f);                   // and busy chewing for a moment
+    const float rx = s.rivals().get(0).x;
+    run(s, 1.0f);
+    CHECK(near(s.rivals().get(0).x, rx, 0.01f));             // does not move while paused
+}
+
+static void test_rival_hits_cost_hearts() {
+    KiteSim s = make_rival_sim(35);
+    CHECK(s.hearts() == KiteSim::kHearts && !s.game_over());
+    s.spawn_rival(960.0f, 540.0f, 0.0f);                     // right on the kite
+    s.step(1.0f / 60.0f, 0.0f);
+    CHECK(s.hearts() == KiteSim::kHearts - 1 && s.invulnerable());
+    s.step(1.0f / 60.0f, 0.0f);
+    CHECK(s.hearts() == KiteSim::kHearts - 1);               // no double hit while flashing
+
+    for (int k = 0; k < 2; ++k) {                            // two more hits after the safe time
+        run(s, KiteSim::kInvulnTime + 0.1f);
+        s.spawn_rival(s.state().x, s.state().y, 0.0f);
+        s.step(1.0f / 60.0f, 0.0f);
+    }
+    CHECK(s.hearts() == 0 && s.game_over());
+    const float x = s.state().x;
+    const int score = s.score();
+    s.set_speed(300.0f);
+    run(s, 1.0f);
+    CHECK(s.state().x == x && s.score() == score);           // game over: nothing moves
+}
+
+static void test_rival_cuts_tail() {
+    KiteSim s = make_rival_sim(36);
+    s.set_speed(150.0f);
+    for (int i = 0; i < 6; ++i) s.add_ribbon(1);
+    run(s, 1.5f);                                            // stretch the tail out behind the kite
+    const Tail::Node* r3 = s.tail().node_at(3);
+    s.spawn_rival(r3->data.x, r3->data.y, 90.0f);
+    s.step(1.0f / 60.0f, 0.0f);
+    CHECK(s.tail().length() == 4);                           // cut right after the touched ribbon
+    CHECK(s.decoys().size() == 2);
+    CHECK(s.hearts() == KiteSim::kHearts);                   // a tail hit does not cost a heart
+}
+
+static void test_rivals_reset_and_deterministic() {
+    KiteSim a = make_rival_sim(37), b = make_rival_sim(37);
+    a.set_speed(260.0f); b.set_speed(260.0f);
+    run(a, 20.0f); run(b, 20.0f);
+    CHECK(a.rivals().size() == b.rivals().size() && a.rivals().size() >= 1);
+    CHECK(a.rivals().get(0).x == b.rivals().get(0).x && a.hearts() == b.hearts());
+    a.reset(960.0f, 540.0f, 0.0f);
+    CHECK(a.rivals().size() == 0 && a.hearts() == KiteSim::kHearts && !a.game_over() && !a.invulnerable());
+}
+
 int main() {    test_flight();
     test_steering();
     test_steer_toward();
@@ -753,6 +867,13 @@ int main() {    test_flight();
     test_gusts_arrive_in_order();
     test_gust_pushes_kite();
     test_gusts_deterministic_and_reset();
+    test_rivals_arrive_over_time();
+    test_rival_prefers_decoy();
+    test_rivals_spread_over_decoys();
+    test_rival_eats_decoy();
+    test_rival_hits_cost_hearts();
+    test_rival_cuts_tail();
+    test_rivals_reset_and_deterministic();
     // Leak check: KiteSim owns the tail LinkedList (later also the gust Queue and pools),
     // so every node the tests made must be freed by now.
     CHECK(dsa::live_allocations() == 0);
