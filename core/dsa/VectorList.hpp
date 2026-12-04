@@ -5,6 +5,8 @@
 //   - T must be default constructible, because storage comes from `new T[n]`.
 //   - Removed elements (pop_back, clear, swap_remove) are not destroyed; the old
 //     value stays in its slot until overwritten or the list dies.
+//   - T's move must not throw: grow() moves every element into a new block and
+//     does not roll back if one of those moves throws.
 #pragma once
 #include <cstddef>
 #include <stdexcept>
