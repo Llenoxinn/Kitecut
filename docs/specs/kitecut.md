@@ -65,7 +65,7 @@ docs/specs/  kitecut.md
 **Boundary rules**
 - `core/` never includes a Godot header, so it compiles and tests with plain `g++`.
 - Godot calls `KiteWorld.step(delta)` from `_physics_process` (fixed 60 Hz). The sim uses its own seeded xorshift RNG, so tests are reproducible.
-- Input goes in via `set_input(steer: float, mouse_active: bool, mouse_pos: Vector2)` (M2). `steer` is -1..1 from A/D or the arrow keys; when it is 0 and the mouse is active, `KiteSim::steer_for_input` steers toward `mouse_pos` (signed angle from heading, full steer at 45 degrees). M3 adds the snip input (`snip: bool`, `click_pos: Vector2`).
+- Input goes in via `set_input(steer: float, mouse_active: bool, mouse_pos: Vector2)` (M2). `steer` is -1..1 from A/D or the arrow keys; when it is 0 and the mouse is active, `KiteSim::steer_for_input` steers toward `mouse_pos` (signed angle from heading, full steer at 45 degrees). One-off actions are method calls instead of held input: `snip()` (Space) and `snip_at_point(p: Vector2)` (left click) cut the tail and emit `tail_snipped(count)` when ribbons dropped.
 - State comes out as a `PackedFloat32Array` snapshot (stride 6: `kind, id, x, y, angle, state`) plus signals: `ribbon_caught`, `tail_snipped`, `hit_taken`, `game_over`. Godot uses the signals for juice only (shake, POW burst).
 - Tunables (turn rate, gust strength, speeds) are exposed as Godot properties, so game feel can be tuned in the editor without recompiling.
 
@@ -123,7 +123,7 @@ Powerpuff-style, **no original characters, names or logos**.
 **M3. Playable slice (placeholder shapes)**
 - [x] 3.1 `Tail`: ribbons follow the leader; turn speed depends on length. (`core/sim/Tail.hpp`: LinkedList of ribbons with stored index, 28 px rope, turn factor `max(0.43, 1 - 0.0475 * length)`, `cut_after`/`cut_middle`; wired into `KiteSim`.)
 - [x] 3.2 Ribbon spawn and pickup; score = points × length. (Sky ribbons in a `VectorList` pool with O(1) `removeSwap`, seeded `Rng`, arena edges hold the kite above the rooftops, catch radius 50, `score_changed` signal drives the HUD; drawn in the Powerpuff palette per the art direction.)
-- [ ] 3.3 Snip (Space, or click a ribbon) → decoy chain drifts down.
+- [x] 3.3 Snip (Space, or click a ribbon) → decoy chain drifts down. (`KiteSim::snip`/`snip_at`: O(1) `splitAfter`, dropped ribbons become falling decoys in a `VectorList` pool with gravity; `ribbon_at` picks the clicked ribbon; `tail_snipped(count)` signal; decoy rows are kind 3.)
 - [ ] 3.4 `Gusts` queue + HUD strip showing the next 3.
 - [ ] 3.5 Rivals + `BinaryHeap` targeting; decoy distraction; hearts and game over.
 - [ ] 3.6 F2 demo setup and F3 telemetry overlay.

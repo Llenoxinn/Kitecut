@@ -575,6 +575,95 @@ static void test_heavy_kite_stays_inside() {
     CHECK(on_edge < 1800 / 4);
 }
 
+// ---------------------------------------------------------------- Snip (M3 task 3.3)
+
+static void test_snip_middle() {
+    const int base = dsa::live_allocations();
+    {
+        KiteSim s = make_arena_sim(11);
+        CHECK(s.snip() == 0);                                // no tail: nothing to snip
+        s.add_ribbon(1);
+        CHECK(s.snip() == 0);                                // one ribbon: nothing behind it
+        for (int i = 0; i < 5; ++i) s.add_ribbon(2);         // 6 ribbons
+        const float slow = s.effective_turn_speed_deg();
+        CHECK(s.snip() == 3);                                // Space drops the back half
+        CHECK(s.tail().length() == 3 && s.decoys().size() == 3);
+        CHECK(s.effective_turn_speed_deg() > slow);          // lighter kite turns faster
+        CHECK(s.snips() == 1);
+        CHECK(s.decoys().get(0).points == 2);
+    }
+    CHECK(dsa::live_allocations() == base);                  // decoy nodes were freed, nothing leaked
+}
+
+static void test_snip_at_ribbon() {
+    KiteSim s = make_arena_sim(12);
+    for (int i = 0; i < 5; ++i) s.add_ribbon(1);
+    CHECK(s.snip_at(1) == 3);                                // keep ribbons 0..1, drop 2..4
+    CHECK(s.tail().length() == 2 && s.decoys().size() == 3);
+    CHECK(s.snip_at(1) == 0);                                // ribbon 1 is now the last one
+    CHECK(s.snip_at(7) == 0 && s.snip_at(-1) == 0);          // no such ribbon
+    CHECK(s.tail().length() == 2 && s.snips() == 1);
+}
+
+static void test_ribbon_under_point() {
+    KiteSim s = make_arena_sim(13);
+    s.set_speed(100.0f);
+    for (int i = 0; i < 4; ++i) s.add_ribbon(1);
+    run(s, 2.0f);                                            // let the tail stretch out
+    const Tail::Node* r2 = s.tail().node_at(2);
+    CHECK(s.ribbon_at(r2->data.x + 3.0f, r2->data.y - 2.0f) == 2);
+    CHECK(s.ribbon_at(-500.0f, -500.0f) == -1);              // empty sky
+}
+
+static void test_decoys_fall_and_clear() {
+    KiteSim s = make_arena_sim(14);
+    for (int i = 0; i < 6; ++i) s.add_ribbon(1);
+    s.snip();
+    const float y0 = s.decoys().get(0).y;
+    run(s, 0.5f);
+    CHECK(s.decoys().size() == 3 && s.decoys().get(0).y > y0);   // tumbling down
+    run(s, 6.0f);
+    CHECK(s.decoys().size() == 0);                            // fell out of the sky and were removed
+
+    for (int i = 0; i < 6; ++i) s.add_ribbon(1);
+    s.snip();
+    s.reset(960.0f, 540.0f, 0.0f);                            // a new round clears decoys too
+    CHECK(s.decoys().size() == 0 && s.snips() == 0);
+}
+
+static void test_decoy_pool_capped() {
+    // no arena: decoys never fall out of the sky, so the pool itself must stop growing
+    const int base = dsa::live_allocations();
+    {
+        KiteSim s = make_sim(0.0f, 90.0f);
+        for (int round = 0; round < 20; ++round) {
+            for (int i = 0; i < 6; ++i) s.add_ribbon(1);
+            s.snip();
+        }
+        CHECK(s.decoys().size() == KiteSim::kMaxDecoys);
+        CHECK(s.snips() == 20);                              // every snip still counted
+    }
+    CHECK(dsa::live_allocations() == base);
+}
+
+static void test_snip_first_and_after_catch() {
+    KiteSim s = make_arena_sim(15);
+    for (int i = 0; i < 4; ++i) s.add_ribbon(1);
+    CHECK(s.snip_at(0) == 3);                                // cut right behind the kite
+    CHECK(s.tail().length() == 1);
+
+    // catch more ribbons after a snip: their stored indices continue from 1,
+    // so a later cut keeps the right count (the O(1) path relies on this)
+    s.spawn_ribbon(960.0f, 540.0f, 0.0f, 0.0f, 2);
+    s.step(1.0f / 60.0f, 0.0f);
+    s.spawn_ribbon(960.0f, 540.0f, 0.0f, 0.0f, 3);
+    s.step(1.0f / 60.0f, 0.0f);
+    CHECK(s.tail().length() == 3 && s.tail().node_at(2)->data.index == 2);
+    CHECK(s.snip_at(1) == 1);                                // keep 0..1, drop the new ribbon 2
+    CHECK(s.tail().length() == 2 && s.decoys().size() == 4);
+    CHECK(s.decoys().get(3).points == 3);
+}
+
 int main() {    test_flight();
     test_steering();
     test_steer_toward();
@@ -596,6 +685,12 @@ int main() {    test_flight();
     test_floating_despawn_and_reset();
     test_catch_and_score();
     test_heavy_kite_stays_inside();
+    test_snip_middle();
+    test_snip_at_ribbon();
+    test_ribbon_under_point();
+    test_decoys_fall_and_clear();
+    test_decoy_pool_capped();
+    test_snip_first_and_after_catch();
     // Leak check: KiteSim owns the tail LinkedList (later also the gust Queue and pools),
     // so every node the tests made must be freed by now.
     CHECK(dsa::live_allocations() == 0);

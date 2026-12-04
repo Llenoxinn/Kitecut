@@ -7,6 +7,7 @@ const SNAPSHOT_STRIDE := 6  # kind, id, x, y, angle_deg, state
 const KIND_KITE := 0
 const KIND_TAIL := 1
 const KIND_SKY := 2
+const KIND_DECOY := 3
 const ARENA := Vector2(1920, 1080)
 # Screen layout, not a game rule: this is where the art draws the rooftops, so the
 # scene tells the sim how big the sky is. The rules for the edge (steer back,
@@ -47,6 +48,10 @@ func _on_score_changed(score: int) -> void:
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
 		use_mouse = true
+	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_SPACE:
+		world.snip()                                           # cut after the middle ribbon
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		world.snip_at_point(get_global_mouse_position())       # cut after the clicked ribbon
 
 
 func _physics_process(delta: float) -> void:
@@ -208,6 +213,12 @@ func _draw() -> void:
 		if int(snapshot[i]) == KIND_SKY:
 			var p := Vector2(snapshot[i + 2], snapshot[i + 3])
 			_draw_ribbon(p, 0.0, int(snapshot[i + 5]), sin(t * 3.0 + snapshot[i + 1]) * 0.35)
+
+	# Cut-off decoys tumble as they fall.
+	for i in range(0, snapshot.size() - SNAPSHOT_STRIDE + 1, SNAPSHOT_STRIDE):
+		if int(snapshot[i]) == KIND_DECOY:
+			var p := Vector2(snapshot[i + 2], snapshot[i + 3])
+			_draw_ribbon(p, t * 5.0 + snapshot[i + 1] * 1.7, int(snapshot[i + 5]), 0.0)
 
 	# Tail string, then the tail ribbons on it.
 	if tail_points.size() > 1:

@@ -17,6 +17,8 @@ void KiteWorld::_bind_methods() {
     ClassDB::bind_method(D_METHOD("reset", "x", "y", "heading_deg"), &KiteWorld::reset);
     ClassDB::bind_method(D_METHOD("step", "delta"), &KiteWorld::step);
     ClassDB::bind_method(D_METHOD("get_snapshot"), &KiteWorld::get_snapshot);
+    ClassDB::bind_method(D_METHOD("snip"), &KiteWorld::snip);
+    ClassDB::bind_method(D_METHOD("snip_at_point", "p"), &KiteWorld::snip_at_point);
     ClassDB::bind_method(D_METHOD("set_arena", "w", "h"), &KiteWorld::set_arena);
     ClassDB::bind_method(D_METHOD("set_seed", "seed"), &KiteWorld::set_seed);
     ClassDB::bind_method(D_METHOD("get_score"), &KiteWorld::get_score);
@@ -30,6 +32,7 @@ void KiteWorld::_bind_methods() {
     ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "turn_speed_deg"), "set_turn_speed_deg", "get_turn_speed_deg");
 
     ADD_SIGNAL(MethodInfo("score_changed", PropertyInfo(Variant::INT, "score")));
+    ADD_SIGNAL(MethodInfo("tail_snipped", PropertyInfo(Variant::INT, "count")));
 }
 
 void KiteWorld::set_input(float steer, bool mouse_active, Vector2 mouse_pos) {
@@ -49,6 +52,23 @@ void KiteWorld::step(double delta) {
     if (sim_.score() != before) {
         emit_signal("score_changed", sim_.score());
     }
+}
+
+int KiteWorld::snip() {
+    const int count = sim_.snip();
+    if (count > 0) {
+        emit_signal("tail_snipped", count);
+    }
+    return count;
+}
+
+int KiteWorld::snip_at_point(Vector2 p) {
+    const int index = sim_.ribbon_at(p.x, p.y);
+    const int count = index >= 0 ? sim_.snip_at(index) : 0;
+    if (count > 0) {
+        emit_signal("tail_snipped", count);
+    }
+    return count;
 }
 
 void KiteWorld::set_arena(float w, float h) {
@@ -92,6 +112,12 @@ PackedFloat32Array KiteWorld::get_snapshot() const {
     const VectorList<KiteSim::Floating> &sky = sim_.floating();
     for (int i = 0; i < sky.size(); i++) {
         push_row(out, 2.0f, static_cast<float>(i), sky.get(i).x, sky.get(i).y, 0.0f, static_cast<float>(sky.get(i).points));
+    }
+
+    const VectorList<KiteSim::Floating> &falling = sim_.decoys();
+    for (int i = 0; i < falling.size(); i++) {
+        push_row(out, 3.0f, static_cast<float>(i), falling.get(i).x, falling.get(i).y, 0.0f,
+                static_cast<float>(falling.get(i).points));
     }
     return out;
 }
