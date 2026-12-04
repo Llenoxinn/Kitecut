@@ -200,70 +200,54 @@ static void test_queue() {
     const std::size_t base = dsa::live_allocations();
     {
         Queue<int> q;
-        int out = -1;
-        CHECK(q.empty() && q.size() == 0);
-        CHECK(!q.dequeue(out) && out == -1);   // empty: nothing taken, out untouched
+        CHECK(q.empty() && q.size() == 0 && !q.full());
+        CHECK(!q.dequeue());                    // empty: nothing to remove
 
         q.enqueue(1); q.enqueue(2); q.enqueue(3);
-        CHECK(q.size() == 3 && q.front() == 1);
-        CHECK(q.at(0) == 1 && q.at(2) == 3);
-        CHECK(q.dequeue(out) && out == 1);
-        CHECK(q.size() == 2 && q.front() == 2 && q.at(1) == 3);
+        CHECK(q.size() == 3 && q.front() == 1 && q.rear() == 3);
+        CHECK(q.peek(0) == 1 && q.peek(2) == 3);
+        CHECK(q.dequeue() && q.front() == 2 && q.size() == 2);
+        CHECK(dsa::live_allocations() == base);  // a fixed array: no heap at all
     }
 
-    // wrap-around, then growth while wrapped
+    // fill to MAX, refuse one more, then wrap around the end of the array
     {
         Queue<int> w;
-        int out = 0;
-        for (int i = 0; i < 6; ++i) w.enqueue(i);
-        for (int i = 0; i < 5; ++i) CHECK(w.dequeue(out) && out == i);   // leaves [5], head moved
-        for (int i = 6; i <= 12; ++i) w.enqueue(i);                       // 8 items, full and wrapped
-        CHECK(w.size() == 8 && w.capacity() == 8);
-        w.enqueue(13);                                                    // grow with wrapped data
-        CHECK(w.size() == 9 && w.capacity() == 16);
-        for (std::size_t i = 0; i < w.size(); ++i) CHECK(w.at(i) == 5 + static_cast<int>(i));
-        CHECK(w.total_enqueued() == 14);
-        for (int i = 5; i <= 13; ++i) CHECK(w.dequeue(out) && out == i);
-        CHECK(w.empty());
+        for (int i = 0; i < Queue<int>::MAX; ++i) CHECK(w.enqueue(i));
+        CHECK(w.full() && !w.enqueue(99) && w.size() == Queue<int>::MAX);
+        for (int i = 0; i < 10; ++i) CHECK(w.front() == i && w.dequeue());
+        for (int i = 100; i < 110; ++i) CHECK(w.enqueue(i));     // these land at the start of the array
+        CHECK(w.full());
+        for (int i = 0; i < w.size(); ++i) {
+            const int expect = i < 6 ? 10 + i : 100 + (i - 6);
+            CHECK(w.peek(i) == expect);
+        }
+        CHECK(w.rear() == 109);
+        CHECK(w.totalEnqueued() == Queue<int>::MAX + 10);
     }
 
-    // copy / move / assign / self-assign
+    // copy is a separate queue
     {
         Queue<int> q;
-        int out = 0;
-        for (int i = 0; i < 5; ++i) q.enqueue(i);
-        q.dequeue(out);                         // head offset, so copy must unwrap
+        q.enqueue(1); q.enqueue(2);
         Queue<int> copy(q);
-        copy.enqueue(100);
-        CHECK(q.size() == 4 && copy.size() == 5 && copy.at(0) == 1 && copy.at(4) == 100);
-
-        Queue<int> moved(std::move(copy));
-        CHECK(moved.size() == 5 && copy.size() == 0 && copy.empty());
-        copy.enqueue(7);                        // moved-from is still usable
-        CHECK(copy.size() == 1 && copy.front() == 7);
-
-        Queue<int> a;
-        a = q;
-        CHECK(a.size() == 4 && a.front() == 1);
-        a = std::move(moved);
-        CHECK(a.size() == 5 && a.at(4) == 100);
-
-        Queue<int>& alias = a;
-        a = alias;
-        CHECK(a.size() == 5 && a.at(0) == 1 && a.at(4) == 100);
+        copy.dequeue();
+        copy.enqueue(7);
+        CHECK(q.size() == 2 && q.front() == 1 && copy.front() == 2 && copy.rear() == 7);
     }
 
-    // many items
+    // many items through a small queue (keeps wrapping)
     {
         Queue<int> q;
-        int out = 0;
-        for (int i = 0; i < 1000; ++i) q.enqueue(i);
-        for (int i = 0; i < 1000; ++i) CHECK(q.dequeue(out) && out == i);
-        CHECK(q.empty());
+        bool ok = true;
+        for (int i = 0; i < 1000; ++i) {
+            ok = ok && q.enqueue(i);
+            if (q.size() == 5) { ok = ok && q.front() == i - 4 && q.dequeue(); }
+        }
+        CHECK(ok && q.size() == 4 && q.front() == 996);
     }
     CHECK(dsa::live_allocations() == base);
 }
-
 int main() {
     test_vectorlist();
     test_linkedlist();
