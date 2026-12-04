@@ -40,6 +40,13 @@ public:
     // (the next 3 gusts, front first; fewer pairs if fewer are queued).
     godot::PackedFloat32Array get_gust_forecast() const;
 
+    // Rivals and hearts. step() emits hit_taken(hearts) when a heart is lost and
+    // game_over(score) once when the last one goes.
+    void set_rivals_enabled(bool on);
+    int get_hearts() const;
+    bool is_invulnerable() const;
+    bool is_game_over() const;
+
     void set_arena(float w, float h);
     void set_seed(int seed);
     int get_score() const;
@@ -49,6 +56,7 @@ public:
     //   kind 1 = tail ribbon     (id = index from the kite, angle = toward the one ahead, state = points)
     //   kind 2 = sky ribbon      (id = pool slot, angle 0, state = points)
     //   kind 3 = falling decoy   (id = pool slot, angle 0, state = points)
+    //   kind 4 = rival kite      (id = slot, angle = heading, state = 1 while paused/chewing)
     godot::PackedFloat32Array get_snapshot() const;
 
     void set_speed(float p_speed);

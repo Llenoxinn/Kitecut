@@ -20,6 +20,10 @@ void KiteWorld::_bind_methods() {
     ClassDB::bind_method(D_METHOD("snip"), &KiteWorld::snip);
     ClassDB::bind_method(D_METHOD("snip_at_point", "p"), &KiteWorld::snip_at_point);
     ClassDB::bind_method(D_METHOD("get_gust_forecast"), &KiteWorld::get_gust_forecast);
+    ClassDB::bind_method(D_METHOD("set_rivals_enabled", "on"), &KiteWorld::set_rivals_enabled);
+    ClassDB::bind_method(D_METHOD("get_hearts"), &KiteWorld::get_hearts);
+    ClassDB::bind_method(D_METHOD("is_invulnerable"), &KiteWorld::is_invulnerable);
+    ClassDB::bind_method(D_METHOD("is_game_over"), &KiteWorld::is_game_over);
     ClassDB::bind_method(D_METHOD("set_arena", "w", "h"), &KiteWorld::set_arena);
     ClassDB::bind_method(D_METHOD("set_seed", "seed"), &KiteWorld::set_seed);
     ClassDB::bind_method(D_METHOD("get_score"), &KiteWorld::get_score);
@@ -35,6 +39,8 @@ void KiteWorld::_bind_methods() {
     ADD_SIGNAL(MethodInfo("score_changed", PropertyInfo(Variant::INT, "score")));
     ADD_SIGNAL(MethodInfo("tail_snipped", PropertyInfo(Variant::INT, "count")));
     ADD_SIGNAL(MethodInfo("gust_arrived", PropertyInfo(Variant::INT, "dir"), PropertyInfo(Variant::FLOAT, "strength")));
+    ADD_SIGNAL(MethodInfo("hit_taken", PropertyInfo(Variant::INT, "hearts")));
+    ADD_SIGNAL(MethodInfo("game_over", PropertyInfo(Variant::INT, "score")));
 }
 
 void KiteWorld::set_input(float steer, bool mouse_active, Vector2 mouse_pos) {
@@ -51,7 +57,15 @@ void KiteWorld::step(double delta) {
     const float steer = sim_.steer_for_input(steer_, mouse_active_, mouse_pos_.x, mouse_pos_.y);
     const int before = sim_.score();
     const int gusts_before = sim_.gusts_arrived();
+    const int hearts_before = sim_.hearts();
+    const bool over_before = sim_.game_over();
     sim_.step(static_cast<float>(delta), steer);
+    if (sim_.hearts() < hearts_before) {
+        emit_signal("hit_taken", sim_.hearts());
+    }
+    if (sim_.game_over() && !over_before) {
+        emit_signal("game_over", sim_.score());
+    }
     if (sim_.score() != before) {
         emit_signal("score_changed", sim_.score());
     }
@@ -89,6 +103,22 @@ int KiteWorld::snip_at_point(Vector2 p) {
         emit_signal("tail_snipped", count);
     }
     return count;
+}
+
+void KiteWorld::set_rivals_enabled(bool on) {
+    sim_.set_rivals_enabled(on);
+}
+
+int KiteWorld::get_hearts() const {
+    return sim_.hearts();
+}
+
+bool KiteWorld::is_invulnerable() const {
+    return sim_.invulnerable();
+}
+
+bool KiteWorld::is_game_over() const {
+    return sim_.game_over();
 }
 
 void KiteWorld::set_arena(float w, float h) {
@@ -138,6 +168,12 @@ PackedFloat32Array KiteWorld::get_snapshot() const {
     for (int i = 0; i < falling.size(); i++) {
         push_row(out, 3.0f, static_cast<float>(i), falling.get(i).x, falling.get(i).y, 0.0f,
                 static_cast<float>(falling.get(i).points));
+    }
+
+    const VectorList<KiteSim::Rival> &rivals = sim_.rivals();
+    for (int i = 0; i < rivals.size(); i++) {
+        const KiteSim::Rival &rv = rivals.get(i);
+        push_row(out, 4.0f, static_cast<float>(i), rv.x, rv.y, rv.heading, rv.pause > 0.0f ? 1.0f : 0.0f);
     }
     return out;
 }
