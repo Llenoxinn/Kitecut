@@ -556,12 +556,23 @@ static void test_heavy_kite_stays_inside() {
     s.reset(960.0f, 400.0f, 180.0f);                         // heading straight down at the roofline
     for (int i = 0; i < 14; ++i) s.add_ribbon(1);
     bool inside = true;
+    int on_edge = 0;
+    float travelled = 0.0f;
+    float px = s.state().x, py = s.state().y;
     for (int i = 0; i < 1800; ++i) {
         s.step(1.0f / 60.0f, 0.0f);
         const auto& st = s.state();
         inside = inside && st.x >= 0.0f && st.x <= 1920.0f && st.y >= 0.0f && st.y <= 820.0f;
+        if (st.x <= 0.0f || st.x >= 1920.0f || st.y <= 0.0f || st.y >= 820.0f) on_edge++;
+        travelled += dist(st.x, st.y, px, py);
+        px = st.x;
+        py = st.y;
     }
     CHECK(inside);
+    // ...and it is not stuck: it keeps flying (30 s at 260/s is 7800 units of
+    // path) and spends most of the time away from the hard edge.
+    CHECK(travelled > 5000.0f);
+    CHECK(on_edge < 1800 / 4);
 }
 
 int main() {    test_flight();
