@@ -10,7 +10,8 @@ Built with **Godot 4.6** and a **C++17 GDExtension**. All game logic runs on han
 |---|---|
 | `A` / `D` or arrows | steer |
 | Mouse | kite steers toward the cursor |
-| `Space` | snip the tail *(coming in M3)* |
+| `Space` | snip the tail in the middle |
+| Left click a ribbon | snip right after that ribbon |
 
 ## Build and run (Windows)
 
@@ -45,7 +46,7 @@ The code is in `core/dsa/` (no STL containers), the game rules are in `core/sim/
 
 - [x] M1: data structures
 - [x] M2: Godot loads the C++
-- [ ] M3: playable slice (tail and catching done; snip, gusts and rivals next)
+- [ ] M3: playable slice (tail, catching and snipping done; gusts and rivals next)
 - [ ] M4: full art and juice
 
 Design: [docs/specs/kitecut.md](docs/specs/kitecut.md)
