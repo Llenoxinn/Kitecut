@@ -8,6 +8,8 @@
 #include <godot_cpp/variant/packed_float32_array.hpp>
 #include <godot_cpp/variant/vector2.hpp>
 
+#include <cmath>
+
 #include "sim/KiteSim.hpp"
 
 class KiteWorld : public godot::Node {
@@ -28,10 +30,16 @@ public:
     // Otherwise, when mouse_active is true, the kite steers toward mouse_pos (world coordinates).
     void set_input(float steer, bool mouse_active, godot::Vector2 mouse_pos);
     void reset(float x, float y, float heading_deg);
-    void step(double delta);
+    void step(double delta);  // emits score_changed(score) when a catch changed the score
 
-    // One row of 6 floats per thing on screen: kind, id, x, y, heading_deg, state.
-    // kind 0 = the player's kite.
+    void set_arena(float w, float h);
+    void set_seed(int seed);
+    int get_score() const;
+
+    // One row of 6 floats per thing on screen: kind, id, x, y, angle_deg, state.
+    //   kind 0 = player's kite   (angle = heading, state 0)
+    //   kind 1 = tail ribbon     (id = index from the kite, angle = toward the one ahead, state = points)
+    //   kind 2 = sky ribbon      (id = pool slot, angle 0, state = points)
     godot::PackedFloat32Array get_snapshot() const;
 
     void set_speed(float p_speed);

@@ -1,12 +1,12 @@
-// tests/sim_test.cpp - tests for core/sim/KiteSim.hpp
+// tests/sim_test.cpp - tests for core/sim/KiteSim.hpp and core/sim/Tail.hpp
 // Build: g++ -std=c++17 -Wall -Wextra -Werror tests/sim_test.cpp -o sim_test && ./sim_test
-#define DSA_VERIFY_SPLIT  // keep the debug keep_count check on in every sim test
 #include <cmath>
 #include <cstdio>
 #include <limits>
 
 #include "../core/dsa/Live.hpp"
 #include "../core/sim/KiteSim.hpp"
+#include "../core/sim/Rng.hpp"
 
 static int g_checks = 0;
 static int g_fails = 0;
@@ -256,18 +256,350 @@ static void test_non_finite_input() {
     CHECK(near(e.steer_for_input(inf, true, 500.0f, 0.0f), 1.0f));
 }
 
-int main() {
-    test_flight();
+// ---------------------------------------------------------------- Tail (M3 task 3.1)
+
+static float dist(float ax, float ay, float bx, float by) {
+    return std::sqrt((ax - bx) * (ax - bx) + (ay - by) * (ay - by));
+}
+
+static void test_tail_basics() {
+    const int base = dsa::live_allocations();
+    {
+        Tail t;
+        CHECK(t.length() == 0);
+        t.append(1, 10.0f, 20.0f);
+        t.append(2, 10.0f, 20.0f);
+        t.append(3, 10.0f, 20.0f);
+        CHECK(t.length() == 3);
+        int i = 0;
+        for (Tail::Node* n = t.list().getHead(); n; n = n->next, ++i) {
+            CHECK(n->data.index == i);                      // index = position from the kite
+            CHECK(n->data.points == static_cast<int>(i) + 1);
+            CHECK(near(n->data.x, 10.0f) && near(n->data.y, 20.0f));
+        }
+        CHECK(dsa::live_allocations() == base + 3);           // one node per ribbon
+    }
+    CHECK(dsa::live_allocations() == base);
+}
+
+static void test_turn_factor() {
+    CHECK(near(Tail::turn_factor(0), 1.0f));
+    CHECK(near(Tail::turn_factor(5), 0.7625f));
+    CHECK(near(Tail::turn_factor(12), 0.43f));                // 220 deg/s -> ~95 deg/s
+    CHECK(near(Tail::turn_factor(40), 0.43f));                // never below the floor
+    for (int n = 0; n < 30; ++n) CHECK(Tail::turn_factor(n + 1) <= Tail::turn_factor(n));
+}
+
+static void test_tail_follows_kite() {
+    KiteSim s = make_sim(100.0f, 90.0f);                      // flies straight up
+    for (int i = 0; i < 5; ++i) s.add_ribbon(1);
+    for (int i = 0; i < 180; ++i) s.step(1.0f / 60.0f, 0.0f);  // 3 s
+    const Tail& t = s.tail();
+    CHECK(t.length() == 5);
+    float px = s.tail_anchor_x(), py = s.tail_anchor_y();
+    for (Tail::Node* n = t.list().getHead(); n; n = n->next) {
+        CHECK(near(dist(n->data.x, n->data.y, px, py), t.spacing(), 0.01f));  // taut rope
+        CHECK(n->data.y > py);                               // hangs below (behind) the one ahead
+        CHECK(near(n->data.x, 0.0f, 0.01f));
+        px = n->data.x;
+        py = n->data.y;
+    }
+}
+
+static void test_tail_slows_turning() {
+    KiteSim light = make_sim(0.0f, 220.0f);
+    KiteSim heavy = make_sim(0.0f, 220.0f);
+    for (int i = 0; i < 12; ++i) heavy.add_ribbon(1);
+    CHECK(near(light.effective_turn_speed_deg(), 220.0f));
+    CHECK(near(heavy.effective_turn_speed_deg(), 220.0f * 0.43f));
+    light.step(0.25f, 1.0f);
+    heavy.step(0.25f, 1.0f);
+    CHECK(near(light.state().heading_deg, 55.0f));
+    CHECK(near(heavy.state().heading_deg, 55.0f * 0.43f));
+}
+
+static void test_tail_cut() {
+    const int base = dsa::live_allocations();
+    {
+        Tail t;
+        for (int i = 0; i < 6; ++i) t.append(1, 0.0f, 0.0f);
+        Tail::Node* cut = t.node_at(2);
+        CHECK(cut != nullptr && cut->data.index == 2);
+        Tail::List dropped;
+        CHECK(t.cut_after(cut, dropped));                     // O(1): uses the stored index
+        CHECK(t.length() == 3 && dropped.size() == 3);
+        CHECK(t.list().getTail() == cut);
+        CHECK(dropped.getHead()->data.index == 3);
+        CHECK(dsa::live_allocations() == base + 6);          // nothing freed or copied by the cut
+
+        Tail::Node* added = t.append(2, 0.0f, 0.0f);          // new ribbons continue the numbering
+        CHECK(added->data.index == 3 && t.length() == 4);
+
+        Tail::List none;
+        CHECK(!t.cut_after(t.list().getTail(), none) && none.empty());   // cutting at the last ribbon drops nothing
+        CHECK(!t.cut_after(nullptr, none) && none.empty());
+        CHECK(t.node_at(99) == nullptr);
+        CHECK(t.length() == 4);
+    }
+    CHECK(dsa::live_allocations() == base);
+}
+
+static void test_tail_cut_middle() {
+    const int lengths[] = {0, 1, 2, 5, 6, 14};
+    const int kept[] = {0, 1, 1, 3, 3, 7};
+    for (int k = 0; k < 6; ++k) {
+        Tail t;
+        for (int i = 0; i < lengths[k]; ++i) t.append(1, 0.0f, 0.0f);
+        Tail::List dropped;
+        t.cut_middle(dropped);                                // what Space does
+        CHECK(t.length() == kept[k]);
+        CHECK(dropped.size() == lengths[k] - kept[k]);
+    }
+}
+
+static void test_reset_clears_tail() {
+    const int base = dsa::live_allocations();
+    KiteSim s = make_sim(100.0f, 220.0f);
+    for (int i = 0; i < 12; ++i) s.add_ribbon(2);
+    CHECK(s.tail().length() == 12 && dsa::live_allocations() == base + 12);
+    s.reset(50.0f, 60.0f, 0.0f);                              // a new round: fresh, light kite
+    CHECK(s.tail().length() == 0);
+    CHECK(near(s.effective_turn_speed_deg(), 220.0f));
+    CHECK(dsa::live_allocations() == base);                  // the old ribbons were freed
+    Tail::Node* first = s.add_ribbon(1);                     // numbering starts again at 0
+    CHECK(first->data.index == 0);
+
+    // a rejected (non-finite) reset changes nothing, the tail included
+    s.reset(std::numeric_limits<float>::quiet_NaN(), 0.0f, 0.0f);
+    CHECK(s.tail().length() == 1);
+}
+
+static void test_tail_ignores_bad_anchor() {
+    // An infinite anchor is the dangerous case: the rope is "too long", and without the
+    // guard the ribbon would be pulled to inf/NaN. (A NaN anchor never moves anything.)
+    Tail t;
+    t.append(1, 5.0f, 5.0f);
+    t.follow(std::numeric_limits<float>::infinity(), 0.0f);
+    CHECK(std::isfinite(t.list().getHead()->data.x) && std::isfinite(t.list().getHead()->data.y));
+    CHECK(near(t.list().getHead()->data.x, 5.0f) && near(t.list().getHead()->data.y, 5.0f));
+    t.follow(std::numeric_limits<float>::quiet_NaN(), 0.0f);
+    CHECK(near(t.list().getHead()->data.x, 5.0f) && near(t.list().getHead()->data.y, 5.0f));
+}
+
+// ---------------------------------------------------------------- Rng (M3 task 3.2)
+
+static void test_rng() {
+    Rng a(42), b(42), c(43);
+    bool all_same = true, any_diff = false;
+    for (int i = 0; i < 100; ++i) {
+        const std::uint32_t x = a.next(), y = b.next(), z = c.next();
+        all_same = all_same && (x == y);
+        any_diff = any_diff || (x != z);
+    }
+    CHECK(all_same);                                         // same seed, same sequence
+    CHECK(any_diff);                                         // different seed, different sequence
+
+    Rng z0(0);                                               // seed 0 must not get stuck at 0
+    CHECK(z0.next() != 0 && z0.next() != 0);
+
+    Rng r(7);
+    bool in_range = true, saw_low = false, saw_high = false;
+    for (int i = 0; i < 2000; ++i) {
+        const float u = r.unit();
+        const float v = r.range(10.0f, 20.0f);
+        in_range = in_range && u >= 0.0f && u < 1.0f && v >= 10.0f && v < 20.0f;
+        saw_low = saw_low || v < 11.0f;
+        saw_high = saw_high || v > 19.0f;
+    }
+    CHECK(in_range && saw_low && saw_high);                  // covers the whole range
+
+    Rng p(9);
+    int hits = 0;
+    for (int i = 0; i < 10000; ++i) hits += p.chance(0.3f) ? 1 : 0;
+    CHECK(hits > 2700 && hits < 3300);                       // about 30 %
+}
+
+// ---------------------------------------------------------------- Arena (M3 task 3.2)
+
+static void test_arena_steers_back() {
+    // flying out of the left edge, no input: the arena turns the kite back inside
+    KiteSim s = make_sim(200.0f, 220.0f);
+    s.set_arena(1000.0f, 800.0f);
+    s.reset(30.0f, 400.0f, 270.0f);                          // already in the left margin, heading left
+    for (int i = 0; i < 180; ++i) s.step(1.0f / 60.0f, 0.0f);
+    CHECK(s.state().x > KiteSim::kArenaMargin);
+    CHECK(s.state().y > 0.0f && s.state().y < 800.0f);
+
+    // long free flight with no input never leaves the arena by more than the margin
+    KiteSim f = make_sim(260.0f, 220.0f);
+    f.set_arena(1000.0f, 800.0f);
+    f.reset(500.0f, 400.0f, 10.0f);
+    bool inside = true;
+    for (int i = 0; i < 1800; ++i) {
+        f.step(1.0f / 60.0f, 0.0f);
+        const auto& st = f.state();
+        inside = inside && st.x > -KiteSim::kArenaMargin && st.x < 1000.0f + KiteSim::kArenaMargin &&
+                 st.y > -KiteSim::kArenaMargin && st.y < 800.0f + KiteSim::kArenaMargin;
+    }
+    CHECK(inside);
+
+    // inside the safe area the player's steer is untouched
+    KiteSim c = make_sim(0.0f, 90.0f);
+    c.set_arena(1000.0f, 800.0f);
+    c.reset(500.0f, 400.0f, 0.0f);
+    c.step(0.5f, 1.0f);
+    CHECK(near(c.state().heading_deg, 45.0f));
+
+    // bad sizes are ignored (free flight stays free)
+    KiteSim n = make_sim(100.0f, 90.0f);
+    n.set_arena(-5.0f, 100.0f);
+    n.set_arena(std::numeric_limits<float>::infinity(), 100.0f);
+    n.step(1.0f, 0.0f);
+    CHECK(near(n.state().y, -100.0f));                       // flew straight out of "nowhere"
+}
+
+// ---------------------------------------------------------------- Floating ribbons (M3 task 3.2)
+
+static KiteSim make_arena_sim(std::uint32_t seed) {
+    KiteSim s = make_sim(0.0f, 220.0f);                      // kite parked mid-arena
+    s.set_arena(1920.0f, 1080.0f);
+    s.reset(960.0f, 540.0f, 0.0f);
+    s.set_seed(seed);
+    return s;
+}
+
+static void run(KiteSim& s, float seconds) {
+    const int frames = static_cast<int>(seconds * 60.0f + 0.5f);
+    for (int i = 0; i < frames; ++i) s.step(1.0f / 60.0f, 0.0f);
+}
+
+static void test_floating_spawn() {
+    KiteSim none = make_sim(0.0f, 90.0f);                    // no arena: nothing spawns
+    run(none, 5.0f);
+    CHECK(none.floating().size() == 0);
+
+    KiteSim s = make_arena_sim(1);
+    run(s, 1.0f);
+    CHECK(s.floating().size() == 1);                         // one every 0.8 s
+    run(s, 19.0f);
+    CHECK(s.floating().size() > 0 && s.floating().size() <= KiteSim::kMaxFloating);
+    bool ok = true;
+    for (int i = 0; i < s.floating().size(); ++i) {
+        const auto& r = s.floating().get(i);
+        ok = ok && r.x >= -KiteSim::kDespawnPad && r.x <= 1920.0f + KiteSim::kDespawnPad;
+        ok = ok && r.y >= -KiteSim::kDespawnPad && r.y <= 1080.0f + KiteSim::kDespawnPad;
+        ok = ok && r.points >= 1 && r.points <= 3;
+    }
+    CHECK(ok);
+
+    // same seed, same sky; different seed, different sky
+    KiteSim a = make_arena_sim(5), b = make_arena_sim(5), c = make_arena_sim(6);
+    run(a, 5.0f); run(b, 5.0f); run(c, 5.0f);
+    bool same = a.floating().size() == b.floating().size();
+    for (int i = 0; same && i < a.floating().size(); ++i)
+        same = a.floating().get(i).x == b.floating().get(i).x && a.floating().get(i).y == b.floating().get(i).y;
+    CHECK(same);
+    CHECK(c.floating().size() > 0 && a.floating().get(0).y != c.floating().get(0).y);
+}
+
+static void test_floating_despawn_and_reset() {
+    KiteSim s = make_arena_sim(3);
+    s.spawn_ribbon(1920.0f + KiteSim::kDespawnPad - 5.0f, 500.0f, 100.0f, 0.0f, 1);  // about to leave
+    CHECK(s.floating().size() == 1);
+    run(s, 0.2f);
+    CHECK(s.floating().size() == 0);                         // drifted out and was removed
+
+    for (int i = 0; i < KiteSim::kMaxFloating + 5; ++i) s.spawn_ribbon(100.0f, 100.0f, 0.0f, 0.0f, 2);
+    CHECK(s.floating().size() == KiteSim::kMaxFloating);     // the pool is capped
+
+    s.reset(960.0f, 540.0f, 0.0f);                           // a new round clears the sky
+    CHECK(s.floating().size() == 0);
+}
+
+static void test_catch_and_score() {
+    KiteSim s = make_arena_sim(4);
+    CHECK(s.score() == 0);
+
+    s.spawn_ribbon(960.0f, 540.0f, 0.0f, 0.0f, 1);           // right on the kite
+    s.step(1.0f / 60.0f, 0.0f);
+    CHECK(s.tail().length() == 1 && s.floating().size() == 0);
+    CHECK(s.score() == 1);                                   // 1 point x tail length 1
+    CHECK(s.tail().list().getTail()->data.points == 1);
+
+    s.spawn_ribbon(970.0f, 545.0f, 0.0f, 0.0f, 3);           // inside the catch radius
+    s.step(1.0f / 60.0f, 0.0f);
+    CHECK(s.tail().length() == 2);
+    CHECK(s.score() == 1 + 3 * 2);                           // 3 points x tail length 2
+    CHECK(s.tail().list().getTail()->data.points == 3);
+
+    s.spawn_ribbon(960.0f + KiteSim::kCatchRadius + 5.0f, 540.0f, 0.0f, 0.0f, 2);  // just out of reach
+    s.step(1.0f / 60.0f, 0.0f);
+    CHECK(s.tail().length() == 2 && s.floating().size() == 1);
+
+    // a snip lowers the multiplier for the next catch
+    Tail::List dropped;
+    CHECK(s.tail().cut_middle(dropped));
+    CHECK(s.tail().length() == 1);
+    s.spawn_ribbon(960.0f, 540.0f, 0.0f, 0.0f, 2);
+    s.step(1.0f / 60.0f, 0.0f);
+    CHECK(s.score() == 7 + 2 * 2);
+
+    s.reset(960.0f, 540.0f, 0.0f);                           // a new round starts from 0
+    CHECK(s.score() == 0);
+}
+
+static void test_heavy_kite_stays_inside() {
+    // 14 ribbons: turning slows to ~95 deg/s, too slow to escape the edge margin
+    // by steering alone. The arena edge must still hold the kite.
+    KiteSim s = make_sim(260.0f, 220.0f);
+    s.set_arena(1920.0f, 820.0f);
+    s.reset(960.0f, 400.0f, 180.0f);                         // heading straight down at the roofline
+    for (int i = 0; i < 14; ++i) s.add_ribbon(1);
+    bool inside = true;
+    int on_edge = 0;
+    float travelled = 0.0f;
+    float px = s.state().x, py = s.state().y;
+    for (int i = 0; i < 1800; ++i) {
+        s.step(1.0f / 60.0f, 0.0f);
+        const auto& st = s.state();
+        inside = inside && st.x >= 0.0f && st.x <= 1920.0f && st.y >= 0.0f && st.y <= 820.0f;
+        if (st.x <= 0.0f || st.x >= 1920.0f || st.y <= 0.0f || st.y >= 820.0f) on_edge++;
+        travelled += dist(st.x, st.y, px, py);
+        px = st.x;
+        py = st.y;
+    }
+    CHECK(inside);
+    // ...and it is not stuck: it keeps flying (30 s at 260/s is 7800 units of
+    // path) and spends most of the time away from the hard edge.
+    CHECK(travelled > 5000.0f);
+    CHECK(on_edge < 1800 / 4);
+}
+
+int main() {    test_flight();
     test_steering();
     test_steer_toward();
     test_steer_for_input();
     test_reset_wraps_heading();
     test_reset_and_determinism();
     test_non_finite_input();
-    // Standing leak check: trivially true in M2 (KiteSim owns no core/dsa structures yet),
-    // it starts to matter in M3 when the sim holds the tail LinkedList, gust Queue and pools.
+    test_tail_basics();
+    test_turn_factor();
+    test_tail_follows_kite();
+    test_tail_slows_turning();
+    test_tail_cut();
+    test_tail_cut_middle();
+    test_tail_ignores_bad_anchor();
+    test_reset_clears_tail();
+    test_rng();
+    test_arena_steers_back();
+    test_floating_spawn();
+    test_floating_despawn_and_reset();
+    test_catch_and_score();
+    test_heavy_kite_stays_inside();
+    // Leak check: KiteSim owns the tail LinkedList (later also the gust Queue and pools),
+    // so every node the tests made must be freed by now.
     CHECK(dsa::live_allocations() == 0);
 
-    std::printf("%d checks, %d failed, live_allocations = %zu\n", g_checks, g_fails, dsa::live_allocations());
+    std::printf("%d checks, %d failed, live_allocations = %d\n", g_checks, g_fails, dsa::live_allocations());
     return g_fails == 0 ? 0 : 1;
 }

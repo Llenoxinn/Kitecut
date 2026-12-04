@@ -2,6 +2,8 @@
 
 #include <godot_cpp/core/class_db.hpp>
 
+#include <cstdint>
+
 using namespace godot;
 
 KiteWorld::KiteWorld() {
@@ -15,6 +17,9 @@ void KiteWorld::_bind_methods() {
     ClassDB::bind_method(D_METHOD("reset", "x", "y", "heading_deg"), &KiteWorld::reset);
     ClassDB::bind_method(D_METHOD("step", "delta"), &KiteWorld::step);
     ClassDB::bind_method(D_METHOD("get_snapshot"), &KiteWorld::get_snapshot);
+    ClassDB::bind_method(D_METHOD("set_arena", "w", "h"), &KiteWorld::set_arena);
+    ClassDB::bind_method(D_METHOD("set_seed", "seed"), &KiteWorld::set_seed);
+    ClassDB::bind_method(D_METHOD("get_score"), &KiteWorld::get_score);
 
     ClassDB::bind_method(D_METHOD("set_speed", "speed"), &KiteWorld::set_speed);
     ClassDB::bind_method(D_METHOD("get_speed"), &KiteWorld::get_speed);
@@ -23,6 +28,8 @@ void KiteWorld::_bind_methods() {
 
     ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "speed"), "set_speed", "get_speed");
     ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "turn_speed_deg"), "set_turn_speed_deg", "get_turn_speed_deg");
+
+    ADD_SIGNAL(MethodInfo("score_changed", PropertyInfo(Variant::INT, "score")));
 }
 
 void KiteWorld::set_input(float steer, bool mouse_active, Vector2 mouse_pos) {
@@ -37,18 +44,55 @@ void KiteWorld::reset(float x, float y, float heading_deg) {
 
 void KiteWorld::step(double delta) {
     const float steer = sim_.steer_for_input(steer_, mouse_active_, mouse_pos_.x, mouse_pos_.y);
+    const int before = sim_.score();
     sim_.step(static_cast<float>(delta), steer);
+    if (sim_.score() != before) {
+        emit_signal("score_changed", sim_.score());
+    }
+}
+
+void KiteWorld::set_arena(float w, float h) {
+    sim_.set_arena(w, h);
+}
+
+void KiteWorld::set_seed(int seed) {
+    sim_.set_seed(static_cast<std::uint32_t>(seed));
+}
+
+int KiteWorld::get_score() const {
+    return sim_.score();
+}
+
+static void push_row(PackedFloat32Array &out, float kind, float id, float x, float y, float angle, float state) {
+    out.push_back(kind);
+    out.push_back(id);
+    out.push_back(x);
+    out.push_back(y);
+    out.push_back(angle);
+    out.push_back(state);
 }
 
 PackedFloat32Array KiteWorld::get_snapshot() const {
     PackedFloat32Array out;
     const KiteSim::State &s = sim_.state();
-    out.push_back(0.0f);  // kind: player kite
-    out.push_back(0.0f);  // id
-    out.push_back(s.x);
-    out.push_back(s.y);
-    out.push_back(s.heading_deg);
-    out.push_back(0.0f);  // state
+    push_row(out, 0.0f, 0.0f, s.x, s.y, s.heading_deg, 0.0f);
+
+    // Tail ribbons: angle points from each ribbon toward the one ahead (or the anchor).
+    const float kRadToDeg = 57.29578f;
+    float ax = sim_.tail_anchor_x();
+    float ay = sim_.tail_anchor_y();
+    for (const Tail::Node *n = sim_.tail().list().getHead(); n; n = n->next) {
+        const float angle = std::atan2(ax - n->data.x, -(ay - n->data.y)) * kRadToDeg;
+        push_row(out, 1.0f, static_cast<float>(n->data.index), n->data.x, n->data.y, angle,
+                static_cast<float>(n->data.points));
+        ax = n->data.x;
+        ay = n->data.y;
+    }
+
+    const VectorList<KiteSim::Floating> &sky = sim_.floating();
+    for (int i = 0; i < sky.size(); i++) {
+        push_row(out, 2.0f, static_cast<float>(i), sky.get(i).x, sky.get(i).y, 0.0f, static_cast<float>(sky.get(i).points));
+    }
     return out;
 }
 

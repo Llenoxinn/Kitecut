@@ -10,7 +10,7 @@ Kite Cut is a rooftop kite-fighting game. You fly a paper kite over a windy stre
 It comes from `DSA Project Plan/games/02-kite-cut.md`. It is **not** the group's chosen project. It is Dexter's own build and the **team's fallback if the chosen game fails**. So:
 
 - It must reach a **playable, demoable state early**, before looks.
-- Every data structure must do real work and be **explainable in class** (Big-O, Rule of Five, why this structure).
+- Every data structure must do real work and be **explainable in class** (Big-O, memory ownership, why this structure).
 - Art direction is Powerpuff Girls-style: thick black outlines, flat candy colors. It comes last.
 
 ## 2. Goals, non-goals, anti-goals
@@ -47,14 +47,14 @@ gdext/src/        godot-cpp bindings: KiteWorld node (thin; no game rules)
   ↓ calls
 core/sim/         pure C++17 game logic (no Godot includes): steering, tail, gusts, rivals
   ↓ uses
-core/dsa/         pure C++17 zero-STL structures (Rule of Five, metrics)
+core/dsa/         pure C++17 zero-STL structures (course style, live_allocations)
 ```
 
 Planned layout:
 
 ```
 core/dsa/    VectorList.hpp LinkedList.hpp Queue.hpp BinaryHeap.hpp  (HashTable.hpp = stretch)
-core/sim/    KiteSim.hpp (header-only, exists)  Tail.hpp  Gusts.hpp  Rivals.hpp  Rng.hpp  (planned)
+core/sim/    KiteSim.hpp  Tail.hpp  Rng.hpp  (built, header-only)   Gusts.hpp  Rivals.hpp  (planned)
 gdext/src/   kite_world.h/.cpp  register_types.h/.cpp
 godot/       project.godot  kitecut.gdextension  scenes/  scripts/  (art is drawn in code)
 tests/       dsa_test.cpp  sim_test.cpp
@@ -73,9 +73,9 @@ docs/specs/  kitecut.md
 
 | Structure | Job in the game | Cost | In scope |
 |---|---|---|---|
-| `LinkedList` (doubly) | The kite tail. Ribbons are appended at the end; each follows the one before it. `split_after(node, keep_count)` cuts at any link and returns the dropped chain as its own `LinkedList` (a decoy). | append and cut are `O(1)` | M1 |
-| `Queue` (ring buffer) | Gust forecast. The spawner always keeps at least 5 queued; the HUD shows the front 3 via a read-only `at(i)`. The front gust is dequeued when it arrives. | `O(1)` | M1 |
-| `VectorList` | Pools for ribbons, decoys and rivals. Despawn uses `swap_remove(i)`. | `O(1)` access, amortized `O(1)` push | M1 |
+| `LinkedList` (doubly) | The kite tail. Ribbons are appended at the end; each follows the one before it. `splitAfter(w, keepCount, out)` cuts at any link and moves the dropped chain into another `LinkedList` (a decoy). | append and cut are `O(1)` | M1 |
+| `Queue` (circular array) | Gust forecast. The spawner always keeps at least 5 queued; the HUD shows the front 3 via a read-only `peek(i)`. The front gust is dequeued when it arrives. | `O(1)` | M1 |
+| `VectorList` | Pools for ribbons, decoys and rivals. Despawn uses `removeSwap(i)`. | `O(1)` access, amortized `O(1)` push | M1 |
 | `BinaryHeap` | Rival targeting every 0.25 s: candidates `{decoy or player, cost = distance / value}`; pop the cheapest. | `O(log n)` | M3 |
 | `HashTable` | Spatial grid for collision (cell key → `VectorList` of ids) | `O(1)` avg | **Stretch** (see 9) |
 
@@ -89,7 +89,9 @@ docs/specs/  kitecut.md
 - **Demo hotkey (debug overlay, F2).** Builds a 14-ribbon tail and spawns two rivals, which are exactly the class demo's starting state.
 - **Telemetry overlay (F3).** Tail length, snip count, `VectorList` size/capacity/resizes, queue size, heap `sift_ops`, and `live_allocations == active nodes, leaks 0`.
 
-## 7. Art direction (applied in M4)
+## 7. Art direction (style in M3 shapes, full juice in M4)
+
+The detailed, binding style guide is [art-direction.md](art-direction.md) (palette tokens, outline weights, shapes, juice tiers, HUD rules, Godot 4.6.2 limits). The summary below stays for context.
 
 Powerpuff-style, **no original characters, names or logos**.
 - Thick, uniform black outlines (about 6 px at 1080p) and flat, saturated fills.
@@ -111,16 +113,16 @@ Powerpuff-style, **no original characters, names or logos**.
 
 **M1. Core structures (pure C++, tested)**
 - [x] 1.0 Checked on 2026-12-04 with MSYS2 `g++` 15.2.0: `-fsanitize=address` and `-fsanitize=undefined` fail to link (`-lasan`, `-lubsan` missing); `-Wall -Wextra -Werror` works. Decision: tests use plain `g++` and assert `live_allocations == 0` at exit. Recorded in `AGENTS.md`. (ASan via MSYS2 `clang64` is possible but not installed; optional.)
-- [x] 1.1 `VectorList` (with `swap_remove`), `LinkedList` (with `split_after(node, keep_count)`), `Queue` (with `at(i)`): Rule of Five and a `live_allocations` counter (`core/dsa/Live.hpp`, counts live heap blocks).
-- [x] 1.2 `tests/dsa_test.cpp`: append, cut at first, middle and last link, cut at the tail (no-op), copy and move, empty cases, 0 leaks. 1120 checks pass (after review fixes: exception-safe copies, `push_back` aliasing for both overloads, debug-checked `keep_count`).
+- [x] 1.1 `VectorList` (with `removeSwap`), `LinkedList` (with `splitAfter(w, keepCount, out)`), `Queue` (circular array with `peek(i)`), plus a `live_allocations` counter (`core/dsa/Live.hpp`, counts live heap blocks). Rewritten in M3 in the course's style (`IntVector`, `DLList`, circular `queue`): `int` indices, no exceptions, no move semantics; lists deep-copy and forbid assignment.
+- [x] 1.2 `tests/dsa_test.cpp`: append, cut at first, middle and last link, cut at the tail (no-op), copy and move, empty cases, 0 leaks. 1102 checks pass. Review fixes kept: `push_back` aliasing for both overloads, debug-checked `keep_count` (an `assert`). In M3 the structures were simplified to use no exceptions (godot-cpp builds with `-fno-exceptions`): empty cases return `false` or an empty list, mistakes are asserts.
 
 **M2. Godot loads C++**
 - [x] 2.0 Godot 4.6.2 stable (already on Dexter's machine, `Godot_v4.6.2-stable_win64_console.exe --version` printed `4.6.2.stable.official.71f334935`). `extern/godot-cpp` pinned to tag `godot-4.5-stable` (godot-cpp has no 4.6 branch; an extension built for 4.5 loads in 4.6.2, observed). Built from `gdext/` with `scons platform=windows use_mingw=yes target=template_debug -j8` using MSYS2 g++ 15.2.0: succeeded.
 - [x] 2.1 `KiteWorld` registers, `step()` runs, and a gray triangle steers with A/D and the mouse. (Headless checks in Godot 4.6.2; Dexter saw the kite moving in the editor on 2026-12-04.)
 
 **M3. Playable slice (placeholder shapes)**
-- [ ] 3.1 `Tail`: ribbons follow the leader; turn speed depends on length.
-- [ ] 3.2 Ribbon spawn and pickup; score = points × length.
+- [x] 3.1 `Tail`: ribbons follow the leader; turn speed depends on length. (`core/sim/Tail.hpp`: LinkedList of ribbons with stored index, 28 px rope, turn factor `max(0.43, 1 - 0.0475 * length)`, `cut_after`/`cut_middle`; wired into `KiteSim`.)
+- [x] 3.2 Ribbon spawn and pickup; score = points × length. (Sky ribbons in a `VectorList` pool with O(1) `removeSwap`, seeded `Rng`, arena edges hold the kite above the rooftops, catch radius 50, `score_changed` signal drives the HUD; drawn in the Powerpuff palette per the art direction.)
 - [ ] 3.3 Snip (Space, or click a ribbon) → decoy chain drifts down.
 - [ ] 3.4 `Gusts` queue + HUD strip showing the next 3.
 - [ ] 3.5 Rivals + `BinaryHeap` targeting; decoy distraction; hearts and game over.
@@ -138,7 +140,7 @@ Powerpuff-style, **no original characters, names or logos**.
 
 ## 10. Checkable behaviors (done = these are true and observed)
 
-1. With a tail of length n and `split_after(k)`, the kept list has `k+1` ribbons, the decoy has `n-k-1`, and both are valid doubly-linked chains.
+1. With a tail of length n and a cut after ribbon k (`splitAfter(w, k+1, out)`), the kept list has `k+1` ribbons, the decoy has `n-k-1`, and both are valid doubly-linked chains.
 2. Total allocated nodes = live nodes at all times; 0 leaks at exit.
 3. Turn rate at tail length 0 is greater than at 12, and the HUD shows the next 3 gusts in arrival order.
 4. Pressing Space with a 14-ribbon tail and two rivals nearby leaves the kite light and rivals heading for the decoy within 0.5 s.
@@ -147,7 +149,7 @@ Powerpuff-style, **no original characters, names or logos**.
 
 ## 11. Known fixes to the original sketch
 
-- `sever_after` didn't update `length_`, leaked the dropped nodes, and left `dropped->prev` pointing into the kept chain. Fixed by `split_after(node, keep_count)` returning an owned `LinkedList`.
+- `sever_after` didn't update `length_`, leaked the dropped nodes, and left `dropped->prev` pointing into the kept chain. Fixed by `splitAfter(w, keepCount, out)`, which moves the dropped nodes into an owning `LinkedList` and updates both lengths.
 - Each tail ribbon stores its position index from the head. This stays stable because the tail only grows and shrinks at the end, so the cut gets both lengths in `O(1)` without walking. The decoy chain doesn't need indices.
 - The architecture guide's `HashTable` calls `std::hash`; the stretch version needs its own integer hash.
 
