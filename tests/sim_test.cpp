@@ -141,6 +141,14 @@ static void test_reset_wraps_heading() {
     CHECK(near(s.state().heading_deg, 0.0f));
     s.reset(0.0f, 0.0f, -720.0f);
     CHECK(near(s.state().heading_deg, 0.0f));
+
+    // a tiny negative angle rounds up to exactly 360 in float; it must come out as 0, never 360
+    s.reset(0.0f, 0.0f, -1e-6f);
+    CHECK(s.state().heading_deg >= 0.0f && s.state().heading_deg < 360.0f);
+    CHECK(near(s.state().heading_deg, 0.0f));
+    s.reset(0.0f, 0.0f, 0.0f);
+    s.step(1.0f, -1e-9f);                    // steers a hair left from heading 0
+    CHECK(s.state().heading_deg >= 0.0f && s.state().heading_deg < 360.0f);
 }
 
 static void test_reset_and_determinism() {
