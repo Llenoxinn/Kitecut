@@ -191,6 +191,36 @@ static void test_non_finite_input() {
     // the kite still steers normally afterwards
     b.step(0.5f, 1.0f);
     CHECK(near(b.state().heading_deg, 45.0f));
+
+    // non-finite settings are ignored, so the previous value stays
+    KiteSim c = make_sim(100.0f, 90.0f);
+    c.set_speed(nan);
+    c.set_speed(inf);
+    c.set_speed(-inf);
+    CHECK(near(c.speed(), 100.0f));
+    c.set_turn_speed_deg(nan);
+    c.set_turn_speed_deg(inf);
+    CHECK(near(c.turn_speed_deg(), 90.0f));
+    c.step(1.0f, 1.0f);
+    CHECK(finite_state(c));
+    CHECK(near(c.state().heading_deg, 90.0f));
+
+    // a reset with any non-finite value is ignored and leaves the state alone
+    KiteSim d = make_sim(100.0f, 90.0f);
+    d.step(1.0f, 0.0f);                       // now at (0, -100)
+    d.reset(nan, 5.0f, 10.0f);
+    d.reset(5.0f, inf, 10.0f);
+    d.reset(5.0f, 5.0f, nan);
+    CHECK(finite_state(d));
+    CHECK(near(d.state().x, 0.0f) && near(d.state().y, -100.0f) && near(d.state().heading_deg, 0.0f));
+    d.reset(7.0f, 8.0f, 30.0f);               // a good reset still works afterwards
+    CHECK(near(d.state().x, 7.0f) && near(d.state().y, 8.0f) && near(d.state().heading_deg, 30.0f));
+
+    // a NaN key value is not a pressed key: the mouse (or straight flight) decides
+    KiteSim e = make_sim(0.0f, 90.0f);
+    CHECK(near(e.steer_for_input(nan, true, 500.0f, 0.0f), 1.0f));
+    CHECK(near(e.steer_for_input(nan, false, 500.0f, 0.0f), 0.0f));
+    CHECK(near(e.steer_for_input(inf, true, 500.0f, 0.0f), 1.0f));
 }
 
 int main() {

@@ -28,14 +28,21 @@ private:
     }
 
 public:
+    // A reset with any NaN or infinite value is ignored and the state stays as it was.
     void reset(float x, float y, float heading_deg) {
+        if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(heading_deg)) return;
         state_.x = x;
         state_.y = y;
         state_.heading_deg = wrap_deg(heading_deg);
     }
 
-    void set_speed(float units_per_second) { speed_ = units_per_second; }
-    void set_turn_speed_deg(float deg_per_second) { turn_speed_deg_ = deg_per_second; }
+    // A NaN or infinite value is ignored and the previous setting is kept.
+    void set_speed(float units_per_second) {
+        if (std::isfinite(units_per_second)) speed_ = units_per_second;
+    }
+    void set_turn_speed_deg(float deg_per_second) {
+        if (std::isfinite(deg_per_second)) turn_speed_deg_ = deg_per_second;
+    }
 
     // Advance by dt seconds. steer is clamped to -1 (full left) .. +1 (full right).
     // A zero, negative, NaN or infinite dt changes nothing. A NaN or infinite steer
@@ -73,8 +80,10 @@ public:
 
     // Which steer value to use this frame. A pressed key (key_steer != 0) always wins;
     // otherwise, if the mouse is active, steer toward it; otherwise fly straight.
+    // A NaN or infinite key_steer does not count as a pressed key. Keys are exactly
+    // -1, 0 or 1, so there is no deadzone; analog input would need one here.
     float steer_for_input(float key_steer, bool mouse_active, float mouse_x, float mouse_y) const {
-        if (key_steer != 0.0f) return key_steer;
+        if (std::isfinite(key_steer) && key_steer != 0.0f) return key_steer;
         if (mouse_active) return steer_toward(mouse_x, mouse_y);
         return 0.0f;
     }
