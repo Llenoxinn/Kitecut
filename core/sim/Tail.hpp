@@ -74,9 +74,12 @@ public:
         }
     }
 
-    // Cut right after `node` (which must be on this tail): it stays, everything
-    // behind it is returned as its own list (the decoy). O(1).
-    // nullptr or the last ribbon drop nothing.
+    // Cut right after `node`: it stays, everything behind it is returned as its own
+    // list (the decoy). O(1). nullptr or the last ribbon drop nothing.
+    // `node` MUST be a ribbon of this tail (from node_at or a hit test on list()),
+    // never one from a decoy or another tail: the list cannot check ownership
+    // without walking. Debug builds catch a wrong node with an assert; release
+    // builds would corrupt both lists.
     List cut_after(Node* node) {
         return list_.split_after(node, node ? node->value.index + 1 : 0);
     }
