@@ -455,6 +455,64 @@ static void test_arena_steers_back() {
     CHECK(near(n.state().y, -100.0f));                       // flew straight out of "nowhere"
 }
 
+// ---------------------------------------------------------------- Floating ribbons (M3 task 3.2)
+
+static KiteSim make_arena_sim(std::uint32_t seed) {
+    KiteSim s = make_sim(0.0f, 220.0f);                      // kite parked mid-arena
+    s.set_arena(1920.0f, 1080.0f);
+    s.reset(960.0f, 540.0f, 0.0f);
+    s.set_seed(seed);
+    return s;
+}
+
+static void run(KiteSim& s, float seconds) {
+    const int frames = static_cast<int>(seconds * 60.0f + 0.5f);
+    for (int i = 0; i < frames; ++i) s.step(1.0f / 60.0f, 0.0f);
+}
+
+static void test_floating_spawn() {
+    KiteSim none = make_sim(0.0f, 90.0f);                    // no arena: nothing spawns
+    run(none, 5.0f);
+    CHECK(none.floating().size() == 0);
+
+    KiteSim s = make_arena_sim(1);
+    run(s, 1.0f);
+    CHECK(s.floating().size() == 1);                         // one every 0.8 s
+    run(s, 19.0f);
+    CHECK(s.floating().size() > 0 && s.floating().size() <= KiteSim::kMaxFloating);
+    bool ok = true;
+    for (std::size_t i = 0; i < s.floating().size(); ++i) {
+        const auto& r = s.floating()[i];
+        ok = ok && r.x >= -KiteSim::kDespawnPad && r.x <= 1920.0f + KiteSim::kDespawnPad;
+        ok = ok && r.y >= -KiteSim::kDespawnPad && r.y <= 1080.0f + KiteSim::kDespawnPad;
+        ok = ok && r.points >= 1 && r.points <= 3;
+    }
+    CHECK(ok);
+
+    // same seed, same sky; different seed, different sky
+    KiteSim a = make_arena_sim(5), b = make_arena_sim(5), c = make_arena_sim(6);
+    run(a, 5.0f); run(b, 5.0f); run(c, 5.0f);
+    bool same = a.floating().size() == b.floating().size();
+    for (std::size_t i = 0; same && i < a.floating().size(); ++i)
+        same = a.floating()[i].x == b.floating()[i].x && a.floating()[i].y == b.floating()[i].y;
+    CHECK(same);
+    CHECK(c.floating().size() > 0 && a.floating()[0].y != c.floating()[0].y);
+}
+
+static void test_floating_despawn_and_reset() {
+    KiteSim s = make_arena_sim(3);
+    s.spawn_ribbon(1920.0f + KiteSim::kDespawnPad - 5.0f, 500.0f, 100.0f, 0.0f, 1);  // about to leave
+    CHECK(s.floating().size() == 1);
+    run(s, 0.2f);
+    CHECK(s.floating().size() == 0);                         // drifted out and was removed
+
+    for (std::size_t i = 0; i < KiteSim::kMaxFloating + 5; ++i) s.spawn_ribbon(100.0f, 100.0f, 0.0f, 0.0f, 2);
+    CHECK(s.floating().size() == KiteSim::kMaxFloating);     // the pool is capped
+
+    s.reset(960.0f, 540.0f, 0.0f);                           // a new round clears the sky
+    CHECK(s.floating().size() == 0);
+}
+
 int main() {
     test_flight();
     test_steering();
@@ -473,6 +531,8 @@ int main() {
     test_reset_clears_tail();
     test_rng();
     test_arena_steers_back();
+    test_floating_spawn();
+    test_floating_despawn_and_reset();
     // Leak check: KiteSim owns the tail LinkedList (later also the gust Queue and pools),
     // so every node the tests made must be freed by now.
     CHECK(dsa::live_allocations() == 0);

@@ -7,10 +7,23 @@
 #pragma once
 #include <cmath>
 
+#include <cstdint>
+
+#include "../dsa/VectorList.hpp"
+#include "Rng.hpp"
 #include "Tail.hpp"
 
 class KiteSim {
 public:
+    // A ribbon drifting across the sky, waiting to be caught.
+    struct Floating {
+        float x = 0.0f;
+        float y = 0.0f;
+        float vx = 0.0f;
+        float vy = 0.0f;
+        int points = 1;  // 1, 2 or 3
+    };
+
     struct State {
         float x = 0.0f;
         float y = 0.0f;
@@ -25,6 +38,41 @@ private:
 
     float arena_w_ = 0.0f;  // 0 = no arena: free flight (used by the flight tests)
     float arena_h_ = 0.0f;
+
+    Rng rng_;
+    VectorList<Floating> floating_;  // pool of sky ribbons; despawn is O(1) swap_remove
+    float spawn_timer_ = 0.0f;
+
+    void spawn_random() {
+        const bool from_left = rng_.chance(0.5f);
+        const float x = from_left ? -40.0f : arena_w_ + 40.0f;
+        const float y = rng_.range(arena_h_ * 0.1f, arena_h_ * 0.6f);
+        const float vx = (from_left ? 1.0f : -1.0f) * rng_.range(60.0f, 140.0f);
+        const float vy = rng_.range(-15.0f, 15.0f);
+        const float roll = rng_.unit();
+        const int points = roll < 0.6f ? 1 : (roll < 0.9f ? 2 : 3);  // 60 % pink, 30 % blue, 10 % green
+        spawn_ribbon(x, y, vx, vy, points);
+    }
+
+    void update_floating(float dt) {
+        if (!has_arena()) return;
+        spawn_timer_ += dt;
+        while (spawn_timer_ >= kSpawnInterval) {
+            spawn_timer_ -= kSpawnInterval;
+            spawn_random();
+        }
+        // Walk backwards: swap_remove moves the last ribbon into slot i, and that
+        // one has already been visited.
+        for (std::size_t i = floating_.size(); i-- > 0;) {
+            Floating& r = floating_[i];
+            r.x += r.vx * dt;
+            r.y += r.vy * dt;
+            if (r.x < -kDespawnPad || r.x > arena_w_ + kDespawnPad ||
+                r.y < -kDespawnPad || r.y > arena_h_ + kDespawnPad) {
+                floating_.swap_remove(i);
+            }
+        }
+    }
 
     static constexpr float kTailAnchorBack = 24.0f;  // the tail hangs this far behind the kite's centre
     static constexpr float kDegToRad = 3.14159265358979323846f / 180.0f;
@@ -41,6 +89,26 @@ public:
     // before the arena takes over the steering and turns it back toward the middle.
     static constexpr float kArenaMargin = 60.0f;
 
+    static constexpr float kSpawnInterval = 0.8f;       // seconds between new sky ribbons
+    static constexpr std::size_t kMaxFloating = 12;     // pool cap
+    static constexpr float kDespawnPad = 80.0f;         // removed this far outside the arena
+
+    void set_seed(std::uint32_t seed) { rng_.set_seed(seed); }
+
+    // Put a ribbon in the sky (also used by tests and the F2 demo). Ignored when the pool is full.
+    void spawn_ribbon(float x, float y, float vx, float vy, int points) {
+        if (floating_.size() >= kMaxFloating) return;
+        Floating r;
+        r.x = x;
+        r.y = y;
+        r.vx = vx;
+        r.vy = vy;
+        r.points = points;
+        floating_.push_back(r);
+    }
+
+    const VectorList<Floating>& floating() const { return floating_; }
+
     // The play area, in world units, from (0,0) top-left to (w,h). Bad sizes are ignored.
     void set_arena(float w, float h) {
         if (!std::isfinite(w) || !std::isfinite(h) || !(w > 0.0f) || !(h > 0.0f)) return;
@@ -56,6 +124,8 @@ public:
     void reset(float x, float y, float heading_deg) {
         if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(heading_deg)) return;
         tail_.clear();
+        floating_.clear();
+        spawn_timer_ = 0.0f;
         state_.x = x;
         state_.y = y;
         state_.heading_deg = wrap_deg(heading_deg);
@@ -94,6 +164,7 @@ public:
         state_.x = nx;
         state_.y = ny;
         tail_.follow(tail_anchor_x(), tail_anchor_y());
+        update_floating(dt);
     }
 
     bool in_edge_margin() const {
