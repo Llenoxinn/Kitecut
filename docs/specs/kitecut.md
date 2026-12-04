@@ -54,7 +54,7 @@ Planned layout:
 
 ```
 core/dsa/    VectorList.hpp LinkedList.hpp Queue.hpp BinaryHeap.hpp  (HashTable.hpp = stretch)
-core/sim/    KiteSim.hpp (header-only, exists)  Tail.hpp  Gusts.hpp  Rivals.hpp  Rng.hpp  (planned)
+core/sim/    KiteSim.hpp  Tail.hpp  Rng.hpp  (built, header-only)   Gusts.hpp  Rivals.hpp  (planned)
 gdext/src/   kite_world.h/.cpp  register_types.h/.cpp
 godot/       project.godot  kitecut.gdextension  scenes/  scripts/  (art is drawn in code)
 tests/       dsa_test.cpp  sim_test.cpp
