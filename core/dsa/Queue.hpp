@@ -30,10 +30,15 @@ public:
     Queue() = default;
     ~Queue() { dsa::delete_array(buf_); }
 
-    Queue(const Queue& o)
-        : buf_(o.cap_ ? dsa::new_array<T>(o.cap_) : nullptr),
-          cap_(o.cap_), head_(0), size_(o.size_), total_enqueued_(o.total_enqueued_) {
-        for (std::size_t i = 0; i < size_; ++i) buf_[i] = o.buf_[(o.head_ + i) % o.cap_];
+    // Delegates to the default constructor first, so if copying an element
+    // throws, this object already counts as built and its destructor frees the block.
+    Queue(const Queue& o) : Queue() {
+        if (o.cap_ == 0) return;
+        buf_ = dsa::new_array<T>(o.cap_);
+        cap_ = o.cap_;
+        for (std::size_t i = 0; i < o.size_; ++i) buf_[i] = o.buf_[(o.head_ + i) % o.cap_];
+        size_ = o.size_;
+        total_enqueued_ = o.total_enqueued_;
     }
 
     Queue(Queue&& o) noexcept

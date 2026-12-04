@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdio>
 #include <stdexcept>
+#include <string>
 #include <utility>
 
 #include "../core/dsa/Live.hpp"
@@ -28,9 +29,37 @@ static int g_fails = 0;
         if (!threw) { ++g_fails; std::printf("FAIL %s:%d  %s did not throw %s\n", __FILE__, __LINE__, #expr, #ExType); } \
     } while (0)
 
+// A type whose copies can be made to throw: after `budget` more copies, the next one throws.
+// budget < 0 means never throw. Moves never count.
+struct Throwy {
+    int v = 0;
+    static inline int budget = -1;
+    static void tick() {
+        if (budget >= 0 && budget-- == 0) throw std::runtime_error("copy failed");
+    }
+    Throwy() = default;
+    explicit Throwy(int x) : v(x) {}
+    Throwy(const Throwy& o) : v(o.v) { tick(); }
+    Throwy& operator=(const Throwy& o) { v = o.v; tick(); return *this; }
+    Throwy(Throwy&&) = default;
+    Throwy& operator=(Throwy&&) = default;
+};
+
+// Run `copy_it` with copies armed to fail after `ok_copies`; true if it threw.
+template <typename F>
+static bool copy_throws_after(int ok_copies, F copy_it) {
+    Throwy::budget = ok_copies;
+    bool threw = false;
+    try { copy_it(); } catch (const std::runtime_error&) { threw = true; }
+    Throwy::budget = -1;
+    return threw;
+}
+
 // ---------------------------------------------------------------- VectorList
 
 static void test_vectorlist() {
+    const std::size_t base = dsa::live_allocations();
+    {
     VectorList<int> v;
     CHECK(v.empty());
     CHECK(v.capacity() == 0);
@@ -72,6 +101,31 @@ static void test_vectorlist() {
     std::size_t cap = a.capacity();
     a.clear();
     CHECK(a.empty() && a.capacity() == cap);
+
+    VectorList<int>& alias = v;     // self-assignment must leave the list intact
+    v = alias;
+    CHECK(v.size() == 6 && v[0] == 7 && v[5] == 5);
+    }
+    CHECK(dsa::live_allocations() == base);
+
+    // push_back of an element of the same full list (the buffer moves under it)
+    {
+        VectorList<std::string> s;
+        for (int i = 0; i < 8; ++i) s.push_back(std::string(40, static_cast<char>('a' + i)));
+        CHECK(s.size() == 8 && s.capacity() == 8);
+        s.push_back(s[0]);
+        CHECK(s.size() == 9 && s[8] == std::string(40, 'a') && s[0] == std::string(40, 'a'));
+    }
+    CHECK(dsa::live_allocations() == base);
+
+    // a copy that throws halfway frees what it allocated
+    {
+        VectorList<Throwy> src;
+        for (int i = 0; i < 5; ++i) src.push_back(Throwy(i));
+        CHECK(copy_throws_after(2, [&] { VectorList<Throwy> c(src); }));
+        CHECK(dsa::live_allocations() == base + 1);   // only src is alive
+    }
+    CHECK(dsa::live_allocations() == base);
 }
 
 // ---------------------------------------------------------------- LinkedList
@@ -154,6 +208,16 @@ static void test_linkedlist() {
         CHECK(dropped.size() == 4 && chain_ok(t) && chain_ok(dropped));
     }
 
+    // cut so that exactly one ribbon is dropped (the usual "last link" cut)
+    {
+        Tail t = make_tail(5);
+        Tail::Node* cut = node_at(t, 3);
+        Tail dropped = t.split_after(cut, 4);
+        CHECK(t.size() == 4 && t.tail() == cut && chain_ok(t));
+        CHECK(dropped.size() == 1 && dropped.head() == dropped.tail() && chain_ok(dropped));
+        CHECK(dropped.head()->value.index == 4);
+    }
+
     // cut after the last link: nothing to drop
     {
         Tail t = make_tail(4);
@@ -167,6 +231,8 @@ static void test_linkedlist() {
         Tail t = make_tail(4);
         Tail dropped = t.split_after(nullptr, 0);
         CHECK(dropped.empty() && t.size() == 4 && chain_ok(t));
+        Tail none = t.split_after(t.tail(), 0);   // tail: early return, keep_count ignored
+        CHECK(none.empty() && t.size() == 4 && chain_ok(t));
     }
 
     // bad keep_count throws and leaves the list untouched
@@ -194,6 +260,20 @@ static void test_linkedlist() {
         CHECK(a.size() == 4 && chain_ok(a));
         a = make_tail(2);
         CHECK(a.size() == 2 && chain_ok(a));
+
+        Tail& alias = a;                      // self-assignment
+        a = alias;
+        CHECK(a.size() == 2 && chain_ok(a));
+    }
+    CHECK(dsa::live_allocations() == base);
+
+    // a copy that throws halfway frees the nodes it already made
+    {
+        LinkedList<Throwy> src;
+        for (int i = 0; i < 5; ++i) src.push_back(Throwy(i));
+        CHECK(dsa::live_allocations() == base + 5);
+        CHECK(copy_throws_after(2, [&] { LinkedList<Throwy> c(src); }));
+        CHECK(dsa::live_allocations() == base + 5);   // no copied nodes left behind
     }
     CHECK(dsa::live_allocations() == base);
 }
@@ -252,6 +332,21 @@ static void test_queue() {
         a = std::move(moved);
         CHECK(a.size() == 5 && a.at(4) == 100);
     }
+
+    // self-assignment, and a copy that throws halfway
+    {
+        Queue<int> q;
+        q.enqueue(1); q.enqueue(2);
+        Queue<int>& alias = q;
+        q = alias;
+        CHECK(q.size() == 2 && q.at(0) == 1 && q.at(1) == 2);
+
+        Queue<Throwy> src;
+        for (int i = 0; i < 5; ++i) src.enqueue(Throwy(i));
+        CHECK(copy_throws_after(2, [&] { Queue<Throwy> c(src); }));
+        CHECK(dsa::live_allocations() == base + 2);   // q and src only
+    }
+    CHECK(dsa::live_allocations() == base);
 
     // many items
     {

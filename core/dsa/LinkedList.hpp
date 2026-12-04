@@ -27,7 +27,9 @@ public:
     LinkedList() = default;
     ~LinkedList() { clear(); }
 
-    LinkedList(const LinkedList& o) {
+    // Delegating constructor: once it finishes the object counts as built, so if
+    // copying a value throws midway, the destructor frees the nodes already made.
+    LinkedList(const LinkedList& o) : LinkedList() {
         for (Node* cur = o.head_; cur; cur = cur->next) push_back(cur->value);
     }
 
@@ -58,9 +60,12 @@ public:
     // after it is returned as a separate list. `keep_count` is how many nodes
     // there are from head through `node`, inclusive; the caller already knows it
     // (each ribbon stores its index), which is what keeps this O(1).
-    //   - node == nullptr or node is the tail: nothing to cut, returns an empty list.
-    //   - keep_count is 0 or larger than size(): throws std::invalid_argument.
-    //   - with DSA_VERIFY_SPLIT defined, a wrong keep_count throws std::logic_error.
+    //   - node == nullptr or node is the tail: nothing to cut, returns an empty list
+    //     right away (keep_count is not looked at).
+    //   - otherwise keep_count 0 or larger than size() throws std::invalid_argument.
+    //   - in debug builds (NDEBUG not defined) or with DSA_VERIFY_SPLIT defined, a
+    //     keep_count that does not match the node's position throws std::logic_error.
+    //     The check walks the list (O(n)), so release builds skip it and stay O(1).
     // On a throw the list is not changed.
     LinkedList split_after(Node* node, std::size_t keep_count) {
         LinkedList dropped;
@@ -68,7 +73,7 @@ public:
         if (keep_count == 0 || keep_count > size_) {
             throw std::invalid_argument("split_after: keep_count out of range");
         }
-#ifdef DSA_VERIFY_SPLIT
+#if !defined(NDEBUG) || defined(DSA_VERIFY_SPLIT)
         {
             std::size_t pos = 1;
             Node* cur = head_;

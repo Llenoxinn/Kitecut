@@ -1,5 +1,10 @@
 // core/dsa/VectorList.hpp - growable array (strict zero-STL).
 // push_back is amortized O(1), operator[] is O(1), swap_remove is O(1).
+//
+// Element requirements (T should be simple data such as ids, floats or small structs):
+//   - T must be default constructible, because storage comes from `new T[n]`.
+//   - Removed elements (pop_back, clear, swap_remove) are not destroyed; the old
+//     value stays in its slot until overwritten or the list dies.
 #pragma once
 #include <cstddef>
 #include <stdexcept>
@@ -28,10 +33,15 @@ public:
     VectorList() = default;
     ~VectorList() { dsa::delete_array(data_); }
 
-    VectorList(const VectorList& o)
-        : data_(o.capacity_ ? dsa::new_array<T>(o.capacity_) : nullptr),
-          size_(o.size_), capacity_(o.capacity_), resize_count_(o.resize_count_) {
-        for (std::size_t i = 0; i < size_; ++i) data_[i] = o.data_[i];
+    // Delegates to the default constructor first, so if copying an element
+    // throws, this object already counts as built and its destructor frees the block.
+    VectorList(const VectorList& o) : VectorList() {
+        if (o.capacity_ == 0) return;
+        data_ = dsa::new_array<T>(o.capacity_);
+        capacity_ = o.capacity_;
+        for (std::size_t i = 0; i < o.size_; ++i) data_[i] = o.data_[i];
+        size_ = o.size_;
+        resize_count_ = o.resize_count_;
     }
 
     VectorList(VectorList&& o) noexcept
@@ -51,7 +61,12 @@ public:
     }
 
     void push_back(const T& val) {
-        if (size_ == capacity_) grow(capacity_ == 0 ? 8 : capacity_ * 2);
+        if (size_ == capacity_) {
+            T copy(val);  // val may live inside our buffer, which grow() frees
+            grow(capacity_ == 0 ? 8 : capacity_ * 2);
+            data_[size_++] = std::move(copy);
+            return;
+        }
         data_[size_++] = val;
     }
     void push_back(T&& val) {
