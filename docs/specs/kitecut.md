@@ -111,7 +111,7 @@ Powerpuff-style, **no original characters, names or logos**.
 **M1. Core structures (pure C++, tested)**
 - [x] 1.0 Checked on 2026-12-04 with MSYS2 `g++` 15.2.0: `-fsanitize=address` and `-fsanitize=undefined` fail to link (`-lasan`, `-lubsan` missing); `-Wall -Wextra -Werror` works. Decision: tests use plain `g++` and assert `live_allocations == 0` at exit. Recorded in `AGENTS.md`. (ASan via MSYS2 `clang64` is possible but not installed; optional.)
 - [x] 1.1 `VectorList` (with `swap_remove`), `LinkedList` (with `split_after(node, keep_count)`), `Queue` (with `at(i)`): Rule of Five and a `live_allocations` counter (`core/dsa/Live.hpp`, counts live heap blocks).
-- [x] 1.2 `tests/dsa_test.cpp`: append, cut at first, middle and last link, cut at the tail (no-op), copy and move, empty cases, 0 leaks. 1117 checks pass (after review fixes: exception-safe copies, `push_back` aliasing, debug-checked `keep_count`).
+- [x] 1.2 `tests/dsa_test.cpp`: append, cut at first, middle and last link, cut at the tail (no-op), copy and move, empty cases, 0 leaks. 1120 checks pass (after review fixes: exception-safe copies, `push_back` aliasing for both overloads, debug-checked `keep_count`).
 
 **M2. Godot loads C++**
 - [ ] 2.0 Download Godot 4.x, pin the `godot-cpp` submodule to the matching version, and build `scons use_mingw=yes`.

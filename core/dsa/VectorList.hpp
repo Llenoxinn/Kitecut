@@ -70,7 +70,12 @@ public:
         data_[size_++] = val;
     }
     void push_back(T&& val) {
-        if (size_ == capacity_) grow(capacity_ == 0 ? 8 : capacity_ * 2);
+        if (size_ == capacity_) {
+            T moved(std::move(val));  // val may live inside our buffer, which grow() frees
+            grow(capacity_ == 0 ? 8 : capacity_ * 2);
+            data_[size_++] = std::move(moved);
+            return;
+        }
         data_[size_++] = std::move(val);
     }
 

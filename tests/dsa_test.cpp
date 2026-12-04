@@ -118,6 +118,16 @@ static void test_vectorlist() {
     }
     CHECK(dsa::live_allocations() == base);
 
+    // same, moving an element of the full list back into it
+    {
+        VectorList<std::string> s;
+        for (int i = 0; i < 8; ++i) s.push_back(std::string(40, static_cast<char>('a' + i)));
+        s.push_back(std::move(s[0]));
+        CHECK(s.size() == 9 && s[8] == std::string(40, 'a'));
+        CHECK(s[1] == std::string(40, 'b') && s[7] == std::string(40, 'h'));
+    }
+    CHECK(dsa::live_allocations() == base);
+
     // a copy that throws halfway frees what it allocated
     {
         VectorList<Throwy> src;
