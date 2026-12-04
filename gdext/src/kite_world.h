@@ -32,6 +32,10 @@ public:
     void reset(float x, float y, float heading_deg);
     void step(double delta);  // emits score_changed(score) when a catch changed the score
 
+    // Snipping. Each emits tail_snipped(count) when ribbons actually dropped and returns count.
+    int snip();                           // Space: cut after the middle ribbon
+    int snip_at_point(godot::Vector2 p);  // click: cut after the tail ribbon under p (if any)
+
     void set_arena(float w, float h);
     void set_seed(int seed);
     int get_score() const;
@@ -40,6 +44,7 @@ public:
     //   kind 0 = player's kite   (angle = heading, state 0)
     //   kind 1 = tail ribbon     (id = index from the kite, angle = toward the one ahead, state = points)
     //   kind 2 = sky ribbon      (id = pool slot, angle 0, state = points)
+    //   kind 3 = falling decoy   (id = pool slot, angle 0, state = points)
     godot::PackedFloat32Array get_snapshot() const;
 
     void set_speed(float p_speed);
