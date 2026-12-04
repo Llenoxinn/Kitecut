@@ -46,19 +46,26 @@ public:
 
     // Advance by dt seconds. steer is clamped to -1 (full left) .. +1 (full right).
     // A zero, negative, NaN or infinite dt changes nothing. A NaN or infinite steer
-    // counts as 0, so a bad input can never turn the position or heading into NaN.
+    // counts as 0. If the result would not be finite (an overflow from huge values),
+    // the step is skipped. So the position and heading are always finite.
     void step(float dt, float steer) {
         if (!(dt > 0.0f) || !std::isfinite(dt)) return;
         if (!std::isfinite(steer)) steer = 0.0f;
         if (steer > 1.0f) steer = 1.0f;
         if (steer < -1.0f) steer = -1.0f;
 
-        state_.heading_deg = wrap_deg(state_.heading_deg + steer * turn_speed_deg_ * dt);
-
+        const float heading = wrap_deg(state_.heading_deg + steer * turn_speed_deg_ * dt);
         const float kDegToRad = 3.14159265358979323846f / 180.0f;
-        const float rad = state_.heading_deg * kDegToRad;
-        state_.x += std::sin(rad) * speed_ * dt;
-        state_.y -= std::cos(rad) * speed_ * dt;
+        const float rad = heading * kDegToRad;
+        const float nx = state_.x + std::sin(rad) * speed_ * dt;
+        const float ny = state_.y - std::cos(rad) * speed_ * dt;
+
+        // Huge finite settings or dt can overflow to inf or NaN. Then skip the whole
+        // step, so the state is always finite.
+        if (!std::isfinite(heading) || !std::isfinite(nx) || !std::isfinite(ny)) return;
+        state_.heading_deg = heading;
+        state_.x = nx;
+        state_.y = ny;
     }
 
     // The steer value (-1..1) that turns toward the point (tx, ty), for mouse steering.

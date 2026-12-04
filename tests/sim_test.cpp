@@ -224,6 +224,24 @@ static void test_non_finite_input() {
     d.reset(7.0f, 8.0f, 30.0f);               // a good reset still works afterwards
     CHECK(near(d.state().x, 7.0f) && near(d.state().y, 8.0f) && near(d.state().heading_deg, 30.0f));
 
+    // huge finite settings or dt that would overflow to inf: the step is skipped, state stays finite and unchanged
+    KiteSim h = make_sim(100.0f, 90.0f);
+    h.set_speed(3.0e38f);
+    h.step(2.0f, 0.0f);                       // y would overflow to -inf
+    CHECK(finite_state(h));
+    CHECK(near(h.state().x, 0.0f) && near(h.state().y, 0.0f) && near(h.state().heading_deg, 0.0f));
+    h.set_speed(100.0f);
+    h.set_turn_speed_deg(3.0e38f);
+    h.step(2.0f, 1.0f);                       // heading would overflow to inf
+    CHECK(finite_state(h));
+    CHECK(near(h.state().x, 0.0f) && near(h.state().y, 0.0f) && near(h.state().heading_deg, 0.0f));
+    h.set_turn_speed_deg(90.0f);
+    h.step(1.0e37f, 0.0f);                    // a huge but finite dt
+    CHECK(finite_state(h));
+    CHECK(near(h.state().x, 0.0f) && near(h.state().y, 0.0f));
+    h.step(1.0f, 0.0f);                       // and the kite flies normally afterwards
+    CHECK(near(h.state().y, -100.0f));
+
     // a NaN key value is not a pressed key: the mouse (or straight flight) decides
     KiteSim e = make_sim(0.0f, 90.0f);
     CHECK(near(e.steer_for_input(nan, true, 500.0f, 0.0f), 1.0f));
