@@ -46,7 +46,7 @@ The code is in `core/dsa/` (no STL containers), the game rules are in `core/sim/
 
 - [x] M1: data structures
 - [x] M2: Godot loads the C++
-- [ ] M3: playable slice (tail, catching and snipping done; gusts and rivals next)
+- [ ] M3: playable slice (tail, catching, snipping and gusts done; rivals next)
 - [ ] M4: full art and juice
 
 Design: [docs/specs/kitecut.md](docs/specs/kitecut.md)

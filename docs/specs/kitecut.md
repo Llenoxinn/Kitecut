@@ -124,7 +124,7 @@ Powerpuff-style, **no original characters, names or logos**.
 - [x] 3.1 `Tail`: ribbons follow the leader; turn speed depends on length. (`core/sim/Tail.hpp`: LinkedList of ribbons with stored index, 28 px rope, turn factor `max(0.43, 1 - 0.0475 * length)`, `cut_after`/`cut_middle`; wired into `KiteSim`.)
 - [x] 3.2 Ribbon spawn and pickup; score = points × length. (Sky ribbons in a `VectorList` pool with O(1) `removeSwap`, seeded `Rng`, arena edges hold the kite above the rooftops, catch radius 50, `score_changed` signal drives the HUD; drawn in the Powerpuff palette per the art direction.)
 - [x] 3.3 Snip (Space, or click a ribbon) → decoy chain drifts down. (`KiteSim::snip`/`snip_at`: O(1) `splitAfter`, dropped ribbons become falling decoys in a `VectorList` pool with gravity; `ribbon_at` picks the clicked ribbon; `tail_snipped(count)` signal; decoy rows are kind 3.)
-- [ ] 3.4 `Gusts` queue + HUD strip showing the next 3.
+- [x] 3.4 `Gusts` queue + HUD strip showing the next 3. (`KiteSim` keeps at least 5 gusts in a `Queue<Gust>`; the front arrives after a 3.5-6.5 s countdown, is dequeued and pushes the kite sideways at 120-220 px/s for 1.5 s; `get_gust_forecast()` + `gust_arrived` signal; `gust_strip.gd` draws the next 3 cards with arrow, strength chevrons and countdown; wind streaks while a gust blows.)
 - [ ] 3.5 Rivals + `BinaryHeap` targeting; decoy distraction; hearts and game over.
 - [ ] 3.6 F2 demo setup and F3 telemetry overlay.
 - [ ] 3.7 `tests/sim_test.cpp`: seeded run is deterministic, a snip keeps the correct lengths, rivals prefer decoys.

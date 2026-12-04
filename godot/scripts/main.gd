@@ -26,6 +26,8 @@ var blink_at := 0.0
 @onready var world = $KiteWorld
 @onready var camera: Camera2D = $Camera2D
 @onready var score_label: Label = $HUD/Score
+@onready var gust_strip = $HUD/GustStrip
+var gust := PackedFloat32Array()     # latest gust forecast from the C++ queue
 
 
 func _ready() -> void:
@@ -65,6 +67,8 @@ func _physics_process(delta: float) -> void:
 	world.set_input(steer, use_mouse, get_global_mouse_position())
 	world.step(delta)
 	snapshot = world.get_snapshot()
+	gust = world.get_gust_forecast()
+	gust_strip.set_forecast(gust)
 	queue_redraw()
 
 
@@ -207,6 +211,16 @@ func _draw() -> void:
 			tail_points.append(pos)
 		elif kind == KIND_TAIL:
 			tail_points.append(pos)
+
+	# While a gust blows: white wind streaks sweep across the sky in its direction.
+	if gust.size() >= 3 and gust[1] > 0.5:
+		var dir := gust[2]
+		for k in 9:
+			var y := 90.0 + k * 80.0
+			var phase := fmod(t * 900.0 * dir + k * 371.0, ARENA.x + 400.0)
+			var x0 := phase - 200.0 if dir > 0.0 else ARENA.x + 200.0 + phase
+			x0 = fposmod(x0 + 200.0, ARENA.x + 400.0) - 200.0
+			draw_line(Vector2(x0, y), Vector2(x0 - 140.0 * dir, y), Palette.WHITE, Palette.LINE_PARTS, true)
 
 	# Sky ribbons first (behind the kite).
 	for i in range(0, snapshot.size() - SNAPSHOT_STRIDE + 1, SNAPSHOT_STRIDE):
