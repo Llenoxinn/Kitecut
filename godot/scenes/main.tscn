@@ -8,3 +8,17 @@ script = ExtResource("1_main")
 [node name="KiteWorld" type="KiteWorld" parent="."]
 
 [node name="Camera2D" type="Camera2D" parent="."]
+
+[node name="HUD" type="CanvasLayer" parent="."]
+
+[node name="Score" type="Label" parent="HUD"]
+offset_left = 40.0
+offset_top = 28.0
+offset_right = 640.0
+offset_bottom = 110.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_outline_color = Color(0.117647, 0.105882, 0.105882, 1)
+theme_override_constants/outline_size = 18
+theme_override_font_sizes/font_size = 60
+text = "SCORE  0"
