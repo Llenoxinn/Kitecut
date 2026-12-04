@@ -90,8 +90,8 @@ PackedFloat32Array KiteWorld::get_snapshot() const {
     }
 
     const VectorList<KiteSim::Floating> &sky = sim_.floating();
-    for (std::size_t i = 0; i < sky.size(); ++i) {
-        push_row(out, 2.0f, static_cast<float>(i), sky[i].x, sky[i].y, 0.0f, static_cast<float>(sky[i].points));
+    for (int i = 0; i < sky.size(); i++) {
+        push_row(out, 2.0f, static_cast<float>(i), sky.get(i).x, sky.get(i).y, 0.0f, static_cast<float>(sky.get(i).points));
     }
     return out;
 }

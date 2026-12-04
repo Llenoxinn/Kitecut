@@ -40,7 +40,7 @@ private:
     float arena_h_ = 0.0f;
 
     Rng rng_;
-    VectorList<Floating> floating_;  // pool of sky ribbons; despawn is O(1) swap_remove
+    VectorList<Floating> floating_;  // pool of sky ribbons; despawn is O(1) removeSwap
     float spawn_timer_ = 0.0f;
     int score_ = 0;
 
@@ -48,14 +48,14 @@ private:
     // points x the new tail length (a long tail multiplies the score).
     void catch_floating() {
         const float r2 = kCatchRadius * kCatchRadius;
-        for (std::size_t i = floating_.size(); i-- > 0;) {
-            const Floating& r = floating_[i];
+        for (int i = floating_.size() - 1; i >= 0; i--) {
+            const Floating& r = floating_.get(i);
             const float dx = r.x - state_.x;
             const float dy = r.y - state_.y;
             if (dx * dx + dy * dy <= r2) {
                 add_ribbon(r.points);
                 score_ += r.points * static_cast<int>(tail_.length());
-                floating_.swap_remove(i);
+                floating_.removeSwap(i);
             }
         }
     }
@@ -78,15 +78,15 @@ private:
             spawn_timer_ -= kSpawnInterval;
             spawn_random();
         }
-        // Walk backwards: swap_remove moves the last ribbon into slot i, and that
+        // Walk backwards: removeSwap moves the last ribbon into slot i, and that
         // one has already been visited.
-        for (std::size_t i = floating_.size(); i-- > 0;) {
-            Floating& r = floating_[i];
+        for (int i = floating_.size() - 1; i >= 0; i--) {
+            Floating& r = floating_.get(i);
             r.x += r.vx * dt;
             r.y += r.vy * dt;
             if (r.x < -kDespawnPad || r.x > arena_w_ + kDespawnPad ||
                 r.y < -kDespawnPad || r.y > arena_h_ + kDespawnPad) {
-                floating_.swap_remove(i);
+                floating_.removeSwap(i);
             }
         }
     }
@@ -107,7 +107,7 @@ public:
     static constexpr float kArenaMargin = 60.0f;
 
     static constexpr float kSpawnInterval = 0.8f;       // seconds between new sky ribbons
-    static constexpr std::size_t kMaxFloating = 12;     // pool cap
+    static constexpr int kMaxFloating = 12;     // pool cap
     static constexpr float kDespawnPad = 80.0f;         // removed this far outside the arena
     static constexpr float kCatchRadius = 36.0f;        // how close the kite must pass to catch
 

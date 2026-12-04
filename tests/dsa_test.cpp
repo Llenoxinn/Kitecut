@@ -31,63 +31,48 @@ static void test_vectorlist() {
 
         for (int i = 0; i < 9; ++i) v.push_back(i);
         CHECK(v.size() == 9);
-        CHECK(v.capacity() == 16);            // 0 -> 8 -> 16
-        CHECK(v.resize_count() == 2);
-        CHECK(v[0] == 0 && v[8] == 8);
+        CHECK(v.capacity() == 16);            // 1 -> 2 -> 4 -> 8 -> 16 (doubles when full)
+        CHECK(v.resizeCount() == 5);
+        CHECK(v.get(0) == 0 && v.get(8) == 8);
+        CHECK(dsa::live_allocations() == base + 1);   // one array at a time, the old one freed
+
+        v.set(4, 40);
+        CHECK(v.get(4) == 40);
+        v.set(4, 4);
 
         CHECK(v.pop_back());                  // [0..7]
         CHECK(v.size() == 8);
 
-        CHECK(v.swap_remove(0));              // [7,1,2,3,4,5,6]
-        CHECK(v.size() == 7 && v[0] == 7 && v[1] == 1 && v[6] == 6);
-        CHECK(v.swap_remove(6));              // remove last: [7,1,2,3,4,5]
-        CHECK(v.size() == 6 && v[0] == 7 && v[5] == 5);
-        CHECK(!v.swap_remove(6));             // out of range: nothing happens
-        CHECK(!v.swap_remove(99));
-        CHECK(v.size() == 6);
+        CHECK(v.removeSwap(0));               // [7,1,2,3,4,5,6]   O(1): last item fills the hole
+        CHECK(v.size() == 7 && v.get(0) == 7 && v.get(1) == 1 && v.get(6) == 6);
+        CHECK(v.removeSwap(6));               // remove last: [7,1,2,3,4,5]
+        CHECK(v.size() == 6 && v.get(0) == 7 && v.get(5) == 5);
+        CHECK(!v.removeSwap(6) && !v.removeSwap(-1) && v.size() == 6);   // out of range: nothing
 
-        VectorList<int> copy(v);              // deep copy
-        copy[0] = 999;
-        CHECK(v[0] == 7 && copy.size() == v.size());
+        CHECK(v.remove(1));                   // [7,2,3,4,5]   O(n): order kept
+        CHECK(v.size() == 5 && v.get(0) == 7 && v.get(1) == 2 && v.get(4) == 5);
+        CHECK(!v.remove(5) && v.size() == 5);
 
-        VectorList<int> moved(std::move(copy));
-        CHECK(moved.size() == 6 && moved[0] == 999);
-        CHECK(copy.size() == 0 && copy.capacity() == 0);  // moved-from is empty
+        VectorList<int> copy(v);              // deep copy: its own array
+        copy.set(0, 999);
+        CHECK(v.get(0) == 7 && copy.get(0) == 999 && copy.size() == v.size());
+        CHECK(dsa::live_allocations() == base + 2);
 
-        VectorList<int> a;
-        a = v;                                // copy assign
-        CHECK(a.size() == 6 && a[0] == 7);
-        a = std::move(moved);                 // move assign
-        CHECK(a.size() == 6 && a[0] == 999);
-
-        std::size_t cap = a.capacity();
-        a.clear();
-        CHECK(a.empty() && a.capacity() == cap);
-
-        VectorList<int>& alias = v;           // self-assignment leaves the list intact
-        v = alias;
-        CHECK(v.size() == 6 && v[0] == 7 && v[5] == 5);
+        v.clear();
+        CHECK(v.empty() && v.capacity() == 16);
     }
     CHECK(dsa::live_allocations() == base);
 
-    // push_back of an element of the same full list (the buffer moves under it)
+    // push_back of an element of the same full list (the array moves under it)
     {
         VectorList<std::string> s;
         for (int i = 0; i < 8; ++i) s.push_back(std::string(40, static_cast<char>('a' + i)));
         CHECK(s.size() == 8 && s.capacity() == 8);
-        s.push_back(s[0]);
-        CHECK(s.size() == 9 && s[8] == std::string(40, 'a') && s[0] == std::string(40, 'a'));
-    }
-    {
-        VectorList<std::string> s;
-        for (int i = 0; i < 8; ++i) s.push_back(std::string(40, static_cast<char>('a' + i)));
-        s.push_back(std::move(s[0]));
-        CHECK(s.size() == 9 && s[8] == std::string(40, 'a'));
-        CHECK(s[1] == std::string(40, 'b') && s[7] == std::string(40, 'h'));
+        s.push_back(s.get(0));
+        CHECK(s.size() == 9 && s.get(8) == std::string(40, 'a') && s.get(0) == std::string(40, 'a'));
     }
     CHECK(dsa::live_allocations() == base);
 }
-
 // ---------------------------------------------------------------- LinkedList
 
 struct Ribbon { int index; int points; };

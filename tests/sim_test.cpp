@@ -481,8 +481,8 @@ static void test_floating_spawn() {
     run(s, 19.0f);
     CHECK(s.floating().size() > 0 && s.floating().size() <= KiteSim::kMaxFloating);
     bool ok = true;
-    for (std::size_t i = 0; i < s.floating().size(); ++i) {
-        const auto& r = s.floating()[i];
+    for (int i = 0; i < s.floating().size(); ++i) {
+        const auto& r = s.floating().get(i);
         ok = ok && r.x >= -KiteSim::kDespawnPad && r.x <= 1920.0f + KiteSim::kDespawnPad;
         ok = ok && r.y >= -KiteSim::kDespawnPad && r.y <= 1080.0f + KiteSim::kDespawnPad;
         ok = ok && r.points >= 1 && r.points <= 3;
@@ -493,10 +493,10 @@ static void test_floating_spawn() {
     KiteSim a = make_arena_sim(5), b = make_arena_sim(5), c = make_arena_sim(6);
     run(a, 5.0f); run(b, 5.0f); run(c, 5.0f);
     bool same = a.floating().size() == b.floating().size();
-    for (std::size_t i = 0; same && i < a.floating().size(); ++i)
-        same = a.floating()[i].x == b.floating()[i].x && a.floating()[i].y == b.floating()[i].y;
+    for (int i = 0; same && i < a.floating().size(); ++i)
+        same = a.floating().get(i).x == b.floating().get(i).x && a.floating().get(i).y == b.floating().get(i).y;
     CHECK(same);
-    CHECK(c.floating().size() > 0 && a.floating()[0].y != c.floating()[0].y);
+    CHECK(c.floating().size() > 0 && a.floating().get(0).y != c.floating().get(0).y);
 }
 
 static void test_floating_despawn_and_reset() {
@@ -506,7 +506,7 @@ static void test_floating_despawn_and_reset() {
     run(s, 0.2f);
     CHECK(s.floating().size() == 0);                         // drifted out and was removed
 
-    for (std::size_t i = 0; i < KiteSim::kMaxFloating + 5; ++i) s.spawn_ribbon(100.0f, 100.0f, 0.0f, 0.0f, 2);
+    for (int i = 0; i < KiteSim::kMaxFloating + 5; ++i) s.spawn_ribbon(100.0f, 100.0f, 0.0f, 0.0f, 2);
     CHECK(s.floating().size() == KiteSim::kMaxFloating);     // the pool is capped
 
     s.reset(960.0f, 540.0f, 0.0f);                           // a new round clears the sky
