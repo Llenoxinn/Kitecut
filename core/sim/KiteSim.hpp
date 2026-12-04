@@ -54,7 +54,7 @@ private:
             const float dy = r.y - state_.y;
             if (dx * dx + dy * dy <= r2) {
                 add_ribbon(r.points);
-                score_ += r.points * static_cast<int>(tail_.length());
+                score_ += r.points * tail_.length();
                 floating_.removeSwap(i);
             }
         }

@@ -271,11 +271,11 @@ static void test_tail_basics() {
         t.append(2, 10.0f, 20.0f);
         t.append(3, 10.0f, 20.0f);
         CHECK(t.length() == 3);
-        std::size_t i = 0;
-        for (Tail::Node* n = t.list().head(); n; n = n->next, ++i) {
-            CHECK(n->value.index == i);                      // index = position from the kite
-            CHECK(n->value.points == static_cast<int>(i) + 1);
-            CHECK(near(n->value.x, 10.0f) && near(n->value.y, 20.0f));
+        int i = 0;
+        for (Tail::Node* n = t.list().getHead(); n; n = n->next, ++i) {
+            CHECK(n->data.index == i);                      // index = position from the kite
+            CHECK(n->data.points == static_cast<int>(i) + 1);
+            CHECK(near(n->data.x, 10.0f) && near(n->data.y, 20.0f));
         }
         CHECK(dsa::live_allocations() == base + 3);           // one node per ribbon
     }
@@ -287,7 +287,7 @@ static void test_turn_factor() {
     CHECK(near(Tail::turn_factor(5), 0.7625f));
     CHECK(near(Tail::turn_factor(12), 0.43f));                // 220 deg/s -> ~95 deg/s
     CHECK(near(Tail::turn_factor(40), 0.43f));                // never below the floor
-    for (std::size_t n = 0; n < 30; ++n) CHECK(Tail::turn_factor(n + 1) <= Tail::turn_factor(n));
+    for (int n = 0; n < 30; ++n) CHECK(Tail::turn_factor(n + 1) <= Tail::turn_factor(n));
 }
 
 static void test_tail_follows_kite() {
@@ -297,12 +297,12 @@ static void test_tail_follows_kite() {
     const Tail& t = s.tail();
     CHECK(t.length() == 5);
     float px = s.tail_anchor_x(), py = s.tail_anchor_y();
-    for (Tail::Node* n = t.list().head(); n; n = n->next) {
-        CHECK(near(dist(n->value.x, n->value.y, px, py), t.spacing(), 0.01f));  // taut rope
-        CHECK(n->value.y > py);                               // hangs below (behind) the one ahead
-        CHECK(near(n->value.x, 0.0f, 0.01f));
-        px = n->value.x;
-        py = n->value.y;
+    for (Tail::Node* n = t.list().getHead(); n; n = n->next) {
+        CHECK(near(dist(n->data.x, n->data.y, px, py), t.spacing(), 0.01f));  // taut rope
+        CHECK(n->data.y > py);                               // hangs below (behind) the one ahead
+        CHECK(near(n->data.x, 0.0f, 0.01f));
+        px = n->data.x;
+        py = n->data.y;
     }
 }
 
@@ -324,18 +324,20 @@ static void test_tail_cut() {
         Tail t;
         for (int i = 0; i < 6; ++i) t.append(1, 0.0f, 0.0f);
         Tail::Node* cut = t.node_at(2);
-        CHECK(cut != nullptr && cut->value.index == 2);
-        Tail::List dropped = t.cut_after(cut);                // O(1): uses the stored index
+        CHECK(cut != nullptr && cut->data.index == 2);
+        Tail::List dropped;
+        CHECK(t.cut_after(cut, dropped));                     // O(1): uses the stored index
         CHECK(t.length() == 3 && dropped.size() == 3);
-        CHECK(t.list().tail() == cut);
-        CHECK(dropped.head()->value.index == 3);
+        CHECK(t.list().getTail() == cut);
+        CHECK(dropped.getHead()->data.index == 3);
         CHECK(dsa::live_allocations() == base + 6);          // nothing freed or copied by the cut
 
         Tail::Node* added = t.append(2, 0.0f, 0.0f);          // new ribbons continue the numbering
-        CHECK(added->value.index == 3 && t.length() == 4);
+        CHECK(added->data.index == 3 && t.length() == 4);
 
-        CHECK(t.cut_after(t.list().tail()).empty());          // cutting at the last ribbon drops nothing
-        CHECK(t.cut_after(nullptr).empty());
+        Tail::List none;
+        CHECK(!t.cut_after(t.list().getTail(), none) && none.empty());   // cutting at the last ribbon drops nothing
+        CHECK(!t.cut_after(nullptr, none) && none.empty());
         CHECK(t.node_at(99) == nullptr);
         CHECK(t.length() == 4);
     }
@@ -343,12 +345,13 @@ static void test_tail_cut() {
 }
 
 static void test_tail_cut_middle() {
-    const std::size_t lengths[] = {0, 1, 2, 5, 6, 14};
-    const std::size_t kept[] = {0, 1, 1, 3, 3, 7};
+    const int lengths[] = {0, 1, 2, 5, 6, 14};
+    const int kept[] = {0, 1, 1, 3, 3, 7};
     for (int k = 0; k < 6; ++k) {
         Tail t;
-        for (std::size_t i = 0; i < lengths[k]; ++i) t.append(1, 0.0f, 0.0f);
-        Tail::List dropped = t.cut_middle();                  // what Space does
+        for (int i = 0; i < lengths[k]; ++i) t.append(1, 0.0f, 0.0f);
+        Tail::List dropped;
+        t.cut_middle(dropped);                                // what Space does
         CHECK(t.length() == kept[k]);
         CHECK(dropped.size() == lengths[k] - kept[k]);
     }
@@ -364,7 +367,7 @@ static void test_reset_clears_tail() {
     CHECK(near(s.effective_turn_speed_deg(), 220.0f));
     CHECK(dsa::live_allocations() == base);                  // the old ribbons were freed
     Tail::Node* first = s.add_ribbon(1);                     // numbering starts again at 0
-    CHECK(first->value.index == 0);
+    CHECK(first->data.index == 0);
 
     // a rejected (non-finite) reset changes nothing, the tail included
     s.reset(std::numeric_limits<float>::quiet_NaN(), 0.0f, 0.0f);
@@ -377,10 +380,10 @@ static void test_tail_ignores_bad_anchor() {
     Tail t;
     t.append(1, 5.0f, 5.0f);
     t.follow(std::numeric_limits<float>::infinity(), 0.0f);
-    CHECK(std::isfinite(t.list().head()->value.x) && std::isfinite(t.list().head()->value.y));
-    CHECK(near(t.list().head()->value.x, 5.0f) && near(t.list().head()->value.y, 5.0f));
+    CHECK(std::isfinite(t.list().getHead()->data.x) && std::isfinite(t.list().getHead()->data.y));
+    CHECK(near(t.list().getHead()->data.x, 5.0f) && near(t.list().getHead()->data.y, 5.0f));
     t.follow(std::numeric_limits<float>::quiet_NaN(), 0.0f);
-    CHECK(near(t.list().head()->value.x, 5.0f) && near(t.list().head()->value.y, 5.0f));
+    CHECK(near(t.list().getHead()->data.x, 5.0f) && near(t.list().getHead()->data.y, 5.0f));
 }
 
 // ---------------------------------------------------------------- Rng (M3 task 3.2)
@@ -521,20 +524,21 @@ static void test_catch_and_score() {
     s.step(1.0f / 60.0f, 0.0f);
     CHECK(s.tail().length() == 1 && s.floating().size() == 0);
     CHECK(s.score() == 1);                                   // 1 point x tail length 1
-    CHECK(s.tail().list().tail()->value.points == 1);
+    CHECK(s.tail().list().getTail()->data.points == 1);
 
     s.spawn_ribbon(970.0f, 545.0f, 0.0f, 0.0f, 3);           // inside the catch radius
     s.step(1.0f / 60.0f, 0.0f);
     CHECK(s.tail().length() == 2);
     CHECK(s.score() == 1 + 3 * 2);                           // 3 points x tail length 2
-    CHECK(s.tail().list().tail()->value.points == 3);
+    CHECK(s.tail().list().getTail()->data.points == 3);
 
     s.spawn_ribbon(960.0f + KiteSim::kCatchRadius + 5.0f, 540.0f, 0.0f, 0.0f, 2);  // just out of reach
     s.step(1.0f / 60.0f, 0.0f);
     CHECK(s.tail().length() == 2 && s.floating().size() == 1);
 
     // a snip lowers the multiplier for the next catch
-    Tail::List dropped = s.tail().cut_middle();
+    Tail::List dropped;
+    CHECK(s.tail().cut_middle(dropped));
     CHECK(s.tail().length() == 1);
     s.spawn_ribbon(960.0f, 540.0f, 0.0f, 0.0f, 2);
     s.step(1.0f / 60.0f, 0.0f);

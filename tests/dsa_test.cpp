@@ -76,126 +76,124 @@ static void test_vectorlist() {
 // ---------------------------------------------------------------- LinkedList
 
 struct Ribbon { int index; int points; };
-using Tail = LinkedList<Ribbon>;
+typedef LinkedList<Ribbon> Tail;
+typedef Tail::node Node;
 
-static Tail make_tail(int n) {
-    Tail t;
+static void make_tail(Tail &t, int n) {
     for (int i = 0; i < n; ++i) t.push_back(Ribbon{i, i * 10});
-    return t;
 }
 
-static Tail::Node* node_at(const Tail& l, int i) {
-    Tail::Node* c = l.head();
-    while (i-- > 0) c = c->next;
-    return c;
+static Node *node_at(const Tail &l, int i) {
+    Node *p = l.getHead();
+    while (i-- > 0) p = p->next;
+    return p;
 }
 
 // Every prev/next link agrees, ends are null, and size matches a real walk.
-static bool chain_ok(const Tail& l) {
-    std::size_t n = 0;
-    Tail::Node* prev = nullptr;
-    for (Tail::Node* c = l.head(); c; c = c->next) {
-        if (c->prev != prev) return false;
-        prev = c;
+static bool chain_ok(const Tail &l) {
+    int n = 0;
+    Node *prev = nullptr;
+    for (Node *p = l.getHead(); p; p = p->next) {
+        if (p->prev != prev) return false;
+        prev = p;
         ++n;
     }
-    if (prev != l.tail()) return false;
-    if (l.head() && l.head()->prev) return false;
+    if (prev != l.getTail()) return false;
     return n == l.size();
 }
 
 static void test_linkedlist() {
     const std::size_t base = dsa::live_allocations();
 
-    // append
+    // push_back
     {
-        Tail t = make_tail(5);
+        Tail t;
+        CHECK(t.empty() && t.getHead() == nullptr && t.getTail() == nullptr);
+        make_tail(t, 5);
         CHECK(t.size() == 5 && chain_ok(t) && !t.empty());
-        CHECK(t.head()->value.index == 0 && t.tail()->value.index == 4);
+        CHECK(t.getHead()->data.index == 0 && t.getTail()->data.index == 4);
+        CHECK(dsa::live_allocations() == base + 5);
     }
     CHECK(dsa::live_allocations() == base);
 
-    // split in the middle; keep_count comes from the stored ribbon index
+    // splitAfter in the middle; keepCount comes from the stored ribbon index
     {
-        Tail t = make_tail(6);
-        Tail::Node* cut = node_at(t, 2);
-        Tail dropped = t.split_after(cut, static_cast<std::size_t>(cut->value.index) + 1);
+        Tail t, dropped;
+        make_tail(t, 6);
+        Node *cut = node_at(t, 2);
+        CHECK(t.splitAfter(cut, cut->data.index + 1, dropped));
         CHECK(t.size() == 3 && dropped.size() == 3);
         CHECK(chain_ok(t) && chain_ok(dropped));
-        CHECK(t.tail() == cut && cut->next == nullptr);
-        CHECK(dropped.head()->value.index == 3 && dropped.tail()->value.index == 5);
-        CHECK(dropped.head()->prev == nullptr);
+        CHECK(t.getTail() == cut && cut->next == nullptr);
+        CHECK(dropped.getHead()->data.index == 3 && dropped.getTail()->data.index == 5);
+        CHECK(dropped.getHead()->prev == nullptr);
+        CHECK(dsa::live_allocations() == base + 6);   // nothing allocated or freed by the cut
 
-        t.push_back(Ribbon{99, 0});         // kept tail is still appendable
+        t.push_back(Ribbon{99, 0});                   // the kept part is still appendable
         CHECK(t.size() == 4 && chain_ok(t));
-        CHECK(t.tail()->value.index == 99 && t.tail()->prev == cut);
+        CHECK(t.getTail()->data.index == 99 && t.getTail()->prev == cut);
+    }
+    CHECK(dsa::live_allocations() == base);           // both lists freed their own nodes
+
+    // cut after the first node, and a cut that drops exactly one node
+    {
+        Tail t, d;
+        make_tail(t, 5);
+        CHECK(t.splitAfter(t.getHead(), 1, d));
+        CHECK(t.size() == 1 && t.getHead() == t.getTail() && d.size() == 4 && chain_ok(d));
+
+        Tail u, e;
+        make_tail(u, 5);
+        CHECK(u.splitAfter(node_at(u, 3), 4, e));
+        CHECK(u.size() == 4 && e.size() == 1 && e.getHead() == e.getTail() && e.getHead()->data.index == 4);
+    }
+
+    // splitAfter empties `out` first (no leak if it already held nodes)
+    {
+        Tail t, out;
+        make_tail(t, 4);
+        make_tail(out, 3);
+        CHECK(t.splitAfter(node_at(t, 1), 2, out));
+        CHECK(out.size() == 2 && chain_ok(out) && out.getHead()->data.index == 2);
+        CHECK(dsa::live_allocations() == base + 4);
     }
     CHECK(dsa::live_allocations() == base);
 
-    // the dropped chain is its own owner and frees when it dies
+    // nothing to cut: the tail node, a null node, or keepCount out of range
     {
-        Tail t = make_tail(6);
-        CHECK(dsa::live_allocations() == base + 6);
-        {
-            Tail dropped = t.split_after(node_at(t, 2), 3);
-            CHECK(dsa::live_allocations() == base + 6);   // nothing allocated or freed by the cut
-        }
-        CHECK(dsa::live_allocations() == base + 3);
+        Tail t, out;
+        make_tail(t, 4);
+        CHECK(!t.splitAfter(t.getTail(), 4, out));
+        CHECK(!t.splitAfter(nullptr, 0, out));
+        CHECK(!t.splitAfter(node_at(t, 1), 0, out));
+        CHECK(!t.splitAfter(node_at(t, 1), 9, out));
+        CHECK(t.size() == 4 && chain_ok(t) && out.empty());   // nothing changed
+    }
+
+    // remove(w) in O(1): middle, head, tail
+    {
+        Tail t;
+        make_tail(t, 5);
+        t.remove(node_at(t, 2));
+        CHECK(t.size() == 4 && chain_ok(t) && node_at(t, 2)->data.index == 3);
+        t.remove(t.getHead());
+        t.remove(t.getTail());
+        CHECK(t.size() == 2 && chain_ok(t) && t.getHead()->data.index == 1 && t.getTail()->data.index == 3);
+        CHECK(dsa::live_allocations() == base + 2);
     }
     CHECK(dsa::live_allocations() == base);
 
-    // cut after the first link
+    // copy makes new nodes
     {
-        Tail t = make_tail(5);
-        Tail dropped = t.split_after(t.head(), 1);
-        CHECK(t.size() == 1 && t.head() == t.tail());
-        CHECK(dropped.size() == 4 && chain_ok(t) && chain_ok(dropped));
-    }
-
-    // cut so that exactly one ribbon is dropped (the usual "last link" cut)
-    {
-        Tail t = make_tail(5);
-        Tail::Node* cut = node_at(t, 3);
-        Tail dropped = t.split_after(cut, 4);
-        CHECK(t.size() == 4 && t.tail() == cut && chain_ok(t));
-        CHECK(dropped.size() == 1 && dropped.head() == dropped.tail() && chain_ok(dropped));
-        CHECK(dropped.head()->value.index == 4);
-    }
-
-    // nothing to cut: the tail node, a null node, or a keep_count out of range
-    {
-        Tail t = make_tail(4);
-        CHECK(t.split_after(t.tail(), 4).empty());
-        CHECK(t.split_after(nullptr, 0).empty());
-        CHECK(t.split_after(node_at(t, 1), 0).empty());
-        CHECK(t.split_after(node_at(t, 1), 9).empty());
-        CHECK(t.size() == 4 && chain_ok(t));   // list unchanged
-    }
-
-    // copy / move / assign / self-assign
-    {
-        Tail t = make_tail(4);
+        Tail t;
+        make_tail(t, 4);
         Tail copy(t);
-        copy.head()->value.points = -1;
-        CHECK(t.head()->value.points == 0 && chain_ok(copy) && copy.size() == 4);
-
-        Tail moved(std::move(copy));
-        CHECK(moved.size() == 4 && chain_ok(moved));
-        CHECK(copy.size() == 0 && copy.head() == nullptr && copy.tail() == nullptr);
-
-        Tail a;
-        a = t;
-        CHECK(a.size() == 4 && chain_ok(a));
-        a = make_tail(2);
-        CHECK(a.size() == 2 && chain_ok(a));
-
-        Tail& alias = a;
-        a = alias;
-        CHECK(a.size() == 2 && chain_ok(a));
+        copy.getHead()->data.points = -1;
+        CHECK(t.getHead()->data.points == 0 && chain_ok(copy) && copy.size() == 4);
+        CHECK(dsa::live_allocations() == base + 8);
     }
     CHECK(dsa::live_allocations() == base);
 }
-
 // --------------------------------------------------------------------- Queue
 
 static void test_queue() {

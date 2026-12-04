@@ -81,12 +81,12 @@ PackedFloat32Array KiteWorld::get_snapshot() const {
     const float kRadToDeg = 57.29578f;
     float ax = sim_.tail_anchor_x();
     float ay = sim_.tail_anchor_y();
-    for (const Tail::Node *n = sim_.tail().list().head(); n; n = n->next) {
-        const float angle = std::atan2(ax - n->value.x, -(ay - n->value.y)) * kRadToDeg;
-        push_row(out, 1.0f, static_cast<float>(n->value.index), n->value.x, n->value.y, angle,
-                static_cast<float>(n->value.points));
-        ax = n->value.x;
-        ay = n->value.y;
+    for (const Tail::Node *n = sim_.tail().list().getHead(); n; n = n->next) {
+        const float angle = std::atan2(ax - n->data.x, -(ay - n->data.y)) * kRadToDeg;
+        push_row(out, 1.0f, static_cast<float>(n->data.index), n->data.x, n->data.y, angle,
+                static_cast<float>(n->data.points));
+        ax = n->data.x;
+        ay = n->data.y;
     }
 
     const VectorList<KiteSim::Floating> &sky = sim_.floating();
