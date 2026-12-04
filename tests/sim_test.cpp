@@ -6,6 +6,7 @@
 
 #include "../core/dsa/Live.hpp"
 #include "../core/sim/KiteSim.hpp"
+#include "../core/sim/Rng.hpp"
 
 static int g_checks = 0;
 static int g_fails = 0;
@@ -382,6 +383,39 @@ static void test_tail_ignores_bad_anchor() {
     CHECK(near(t.list().head()->value.x, 5.0f) && near(t.list().head()->value.y, 5.0f));
 }
 
+// ---------------------------------------------------------------- Rng (M3 task 3.2)
+
+static void test_rng() {
+    Rng a(42), b(42), c(43);
+    bool all_same = true, any_diff = false;
+    for (int i = 0; i < 100; ++i) {
+        const std::uint32_t x = a.next(), y = b.next(), z = c.next();
+        all_same = all_same && (x == y);
+        any_diff = any_diff || (x != z);
+    }
+    CHECK(all_same);                                         // same seed, same sequence
+    CHECK(any_diff);                                         // different seed, different sequence
+
+    Rng z0(0);                                               // seed 0 must not get stuck at 0
+    CHECK(z0.next() != 0 && z0.next() != 0);
+
+    Rng r(7);
+    bool in_range = true, saw_low = false, saw_high = false;
+    for (int i = 0; i < 2000; ++i) {
+        const float u = r.unit();
+        const float v = r.range(10.0f, 20.0f);
+        in_range = in_range && u >= 0.0f && u < 1.0f && v >= 10.0f && v < 20.0f;
+        saw_low = saw_low || v < 11.0f;
+        saw_high = saw_high || v > 19.0f;
+    }
+    CHECK(in_range && saw_low && saw_high);                  // covers the whole range
+
+    Rng p(9);
+    int hits = 0;
+    for (int i = 0; i < 10000; ++i) hits += p.chance(0.3f) ? 1 : 0;
+    CHECK(hits > 2700 && hits < 3300);                       // about 30 %
+}
+
 int main() {
     test_flight();
     test_steering();
@@ -398,6 +432,7 @@ int main() {
     test_tail_cut_middle();
     test_tail_ignores_bad_anchor();
     test_reset_clears_tail();
+    test_rng();
     // Leak check: KiteSim owns the tail LinkedList (later also the gust Queue and pools),
     // so every node the tests made must be freed by now.
     CHECK(dsa::live_allocations() == 0);
