@@ -1004,6 +1004,16 @@ static void test_reset_mid_gust_clears_it() {
     CHECK(s.active_gust().dir == fresh.dir && s.active_gust().strength == fresh.strength);  // nothing stale left
 }
 
+static void test_gust_tier() {
+    // the 120..220 strength band split into thirds: 1, 2 or 3 chevrons on the HUD
+    CHECK(KiteSim::gust_tier(KiteSim::kGustMin) == 1);
+    CHECK(KiteSim::gust_tier(150.0f) == 1);
+    CHECK(KiteSim::gust_tier(160.0f) == 2);
+    CHECK(KiteSim::gust_tier(190.0f) == 3);
+    CHECK(KiteSim::gust_tier(KiteSim::kGustMax) == 3);
+    CHECK(KiteSim::gust_tier(5.0f) == 1 && KiteSim::gust_tier(999.0f) == 3);   // clamped
+}
+
 int main() {    test_flight();
     test_steering();
     test_steer_toward();
@@ -1052,6 +1062,7 @@ int main() {    test_flight();
     test_rivals_repick_when_decoy_falls_out();
     test_long_step_handles_every_gust();
     test_reset_mid_gust_clears_it();
+    test_gust_tier();
     // Leak check: KiteSim owns the tail LinkedList (later also the gust Queue and pools),
     // so every node the tests made must be freed by now.
     CHECK(dsa::live_allocations() == 0);

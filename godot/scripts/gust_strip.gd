@@ -8,7 +8,7 @@ const CARD := Vector2(210, 104)
 const GAP := 18.0
 const MARGIN := Vector2(40, 40)
 
-var forecast := PackedFloat32Array()   # [t_next, active, active_dir, dir0, str0, dir1, str1, dir2, str2]
+var forecast := PackedFloat32Array()   # [t_next, active, active_dir, dir0, tier0, dir1, tier1, dir2, tier2]
 var _box_front := StyleBoxFlat.new()
 var _box_rest := StyleBoxFlat.new()
 
@@ -27,14 +27,6 @@ func set_forecast(f: PackedFloat32Array) -> void:
 	queue_redraw()
 
 
-static func strength_tier(strength: float) -> int:
-	if strength < 155.0:
-		return 1
-	if strength < 190.0:
-		return 2
-	return 3
-
-
 func _draw() -> void:
 	if forecast.size() < 3:
 		return
@@ -45,7 +37,7 @@ func _draw() -> void:
 	var count := (forecast.size() - 3) / 2
 	for i in count:
 		var dir := int(forecast[3 + i * 2])
-		var tier := strength_tier(forecast[4 + i * 2])
+		var tier := clampi(int(forecast[4 + i * 2]), 1, 3)   # chevron count from C++
 		var top := MARGIN.y + 48 + i * (CARD.y + GAP)
 		var rect := Rect2(Vector2(x, top), CARD)
 		draw_style_box(_box_front if i == 0 else _box_rest, rect)

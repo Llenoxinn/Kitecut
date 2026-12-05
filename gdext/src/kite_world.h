@@ -37,7 +37,8 @@ public:
     int snip();                           // Space: cut after the middle ribbon
     int snip_at_point(godot::Vector2 p);  // click: cut after the tail ribbon under p (if any)
 
-    // Gust HUD data: [time_to_next, active(0/1), active_dir, dir0, strength0, dir1, strength1, dir2, strength2]
+    // Gust HUD data: [time_to_next, active(0/1), active_dir, dir0, tier0, dir1, tier1, dir2, tier2]
+    // (tier = 1..3 strength chevrons, computed in C++ by KiteSim::gust_tier)
     // (the next 3 gusts, front first; fewer pairs if fewer are queued).
     godot::PackedFloat32Array get_gust_forecast() const;
 

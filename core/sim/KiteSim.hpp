@@ -79,7 +79,7 @@ private:
     Gust random_gust() {
         Gust g;
         g.dir = rng_.chance(0.5f) ? 1 : -1;
-        g.strength = rng_.range(120.0f, 220.0f);
+        g.strength = rng_.range(kGustMin, kGustMax);
         return g;
     }
 
@@ -361,6 +361,16 @@ public:
     static constexpr float kFirstGustDelay = 4.0f;      // calm start
     static constexpr float kGustGapMin = 3.5f;          // seconds between arrivals
     static constexpr float kGustGapMax = 6.5f;
+    static constexpr float kGustMin = 120.0f;           // gust strength band, px/s
+    static constexpr float kGustMax = 220.0f;
+
+    // HUD strength tier for a gust: the band split into thirds -> 1, 2 or 3 chevrons.
+    static int gust_tier(float strength) {
+        const float third = (kGustMax - kGustMin) / 3.0f;
+        if (strength < kGustMin + third) return 1;
+        if (strength < kGustMin + 2.0f * third) return 2;
+        return 3;
+    }
 
     const Queue<Gust>& gusts() const { return gusts_; }
     float time_to_next_gust() const { return gust_timer_; }

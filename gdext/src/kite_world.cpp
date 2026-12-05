@@ -87,7 +87,7 @@ PackedFloat32Array KiteWorld::get_gust_forecast() const {
     for (int i = 0; i < 3 && i < q.size(); i++) {
         const KiteSim::Gust g = q.peek(i);
         out.push_back(static_cast<float>(g.dir));
-        out.push_back(g.strength);
+        out.push_back(static_cast<float>(KiteSim::gust_tier(g.strength)));
     }
     return out;
 }
