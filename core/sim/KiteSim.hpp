@@ -513,6 +513,7 @@ public:
         snips_ = 0;
         gusts_ = Queue<Gust>();
         gust_timer_ = kFirstGustDelay;
+        active_ = Gust();
         active_left_ = 0.0f;
         gusts_arrived_ = 0;
         rivals_.clear();

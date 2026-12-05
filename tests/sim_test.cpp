@@ -993,6 +993,17 @@ static void test_long_step_handles_every_gust() {
     CHECK(s.gusts().size() >= KiteSim::kGustLookahead);
 }
 
+static void test_reset_mid_gust_clears_it() {
+    KiteSim s = make_arena_sim(62);
+    s.step(1.0f / 60.0f, 0.0f);
+    run(s, s.time_to_next_gust() + 0.1f);
+    CHECK(s.gust_active());
+    s.reset(960.0f, 540.0f, 0.0f);
+    const KiteSim::Gust fresh;
+    CHECK(!s.gust_active());
+    CHECK(s.active_gust().dir == fresh.dir && s.active_gust().strength == fresh.strength);  // nothing stale left
+}
+
 int main() {    test_flight();
     test_steering();
     test_steer_toward();
@@ -1040,6 +1051,7 @@ int main() {    test_flight();
     test_game_over_stops_collisions();
     test_rivals_repick_when_decoy_falls_out();
     test_long_step_handles_every_gust();
+    test_reset_mid_gust_clears_it();
     // Leak check: KiteSim owns the tail LinkedList (later also the gust Queue and pools),
     // so every node the tests made must be freed by now.
     CHECK(dsa::live_allocations() == 0);
