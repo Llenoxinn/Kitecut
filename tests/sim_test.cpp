@@ -886,6 +886,26 @@ static void test_heap_picks_counted() {
     CHECK(s.heap_picks() >= 4);                              // every 0.25 s
 }
 
+// ---------------------------------------------------------------- Determinism (M3 task 3.7)
+
+static void play(KiteSim& s) {
+    // a scripted player: weave left and right, snip every 8 s
+    for (int i = 0; i < 60 * 60; ++i) {
+        const float steer = (i % 240 < 120) ? 0.7f : -0.7f;
+        s.step(1.0f / 60.0f, steer);
+        if (i % 480 == 479) s.snip();
+    }
+}
+
+static void test_same_seed_same_game() {
+    KiteSim a = make_rival_sim(44), b = make_rival_sim(44), c = make_rival_sim(45);
+    a.set_speed(260.0f); b.set_speed(260.0f); c.set_speed(260.0f);
+    play(a); play(b); play(c);
+    CHECK(a.score() == b.score() && a.hearts() == b.hearts() && a.snips() == b.snips());
+    CHECK(a.tail().length() == b.tail().length() && a.state().x == b.state().x && a.state().y == b.state().y);
+    CHECK(a.score() != c.score() || a.state().x != c.state().x);   // another seed is another game
+}
+
 int main() {    test_flight();
     test_steering();
     test_steer_toward();
@@ -928,6 +948,7 @@ int main() {    test_flight();
     test_demo_setup();
     test_live_blocks_match_telemetry();
     test_heap_picks_counted();
+    test_same_seed_same_game();
     // Leak check: KiteSim owns the tail LinkedList (later also the gust Queue and pools),
     // so every node the tests made must be freed by now.
     CHECK(dsa::live_allocations() == 0);
