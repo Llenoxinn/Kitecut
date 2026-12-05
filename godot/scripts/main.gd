@@ -31,14 +31,22 @@ var blink_at := 0.0
 @onready var gust_strip = $HUD/GustStrip
 @onready var hearts_hud = $HUD/Hearts
 @onready var game_over_label: Label = $HUD/GameOver
+@onready var telemetry_label: Label = $HUD/Telemetry
 var gust := PackedFloat32Array()     # latest gust forecast from the C++ queue
 
 
 func _ready() -> void:
 	camera.position = ARENA * 0.5            # fixed camera: the whole arena is the screen
-	for label in [score_label, game_over_label]:
+	for label in [score_label, game_over_label, telemetry_label]:
 		label.add_theme_color_override("font_color", Palette.WHITE)
 		label.add_theme_color_override("font_outline_color", Palette.INK)
+	var panel := StyleBoxFlat.new()                # solid backing so the overlay reads over the skyline
+	panel.bg_color = Palette.SKYLINE
+	panel.border_color = Palette.INK
+	panel.set_border_width_all(int(Palette.LINE_PARTS))
+	panel.set_corner_radius_all(16)
+	panel.set_content_margin_all(18)
+	telemetry_label.add_theme_stylebox_override("normal", panel)
 	world.set_arena(ARENA.x, SKY_FLOOR)
 	world.set_rivals_enabled(true)
 	world.score_changed.connect(_on_score_changed)
@@ -80,6 +88,11 @@ func _input(event: InputEvent) -> void:
 		world.snip()                                           # cut after the middle ribbon
 	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_R and world.is_game_over():
 		_new_round()
+	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F2:
+		world.demo_setup()                                     # class demo: 14-ribbon tail + 2 rivals
+		game_over_label.visible = false
+	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F3:
+		telemetry_label.visible = not telemetry_label.visible  # data-structure overlay
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		world.snip_at_point(get_global_mouse_position())       # cut after the clicked ribbon
 
@@ -97,7 +110,23 @@ func _physics_process(delta: float) -> void:
 	snapshot = world.get_snapshot()
 	gust = world.get_gust_forecast()
 	gust_strip.set_forecast(gust)
+	if telemetry_label.visible:
+		_update_telemetry()
 	queue_redraw()
+
+
+# F3 overlay: the live numbers behind each data structure (render only).
+func _update_telemetry() -> void:
+	var t: Dictionary = world.get_telemetry()
+	var leaks: int = int(t["live_blocks"]) - int(t["expected_blocks"])
+	telemetry_label.text = "\n".join([
+		"LinkedList  tail       %d ribbons, %d snips" % [t["tail_length"], t["snips"]],
+		"VectorList  sky        %d / cap %d  (%d resizes)" % [t["sky_size"], t["sky_capacity"], t["sky_resizes"]],
+		"VectorList  decoys     %d / cap %d" % [t["decoys"], t["decoy_capacity"]],
+		"Queue       gusts      %d queued, %d arrived" % [t["gusts_queued"], t["gusts_arrived"]],
+		"MinHeap     rivals     %d up, %d target picks" % [t["rivals"], t["heap_picks"]],
+		"live blocks %d = expected %d   leaks %d" % [t["live_blocks"], t["expected_blocks"], leaks],
+	])
 
 
 # ------------------------------------------------------------------ backdrop

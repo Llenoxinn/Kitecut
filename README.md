@@ -13,6 +13,8 @@ Built with **Godot 4.6** and a **C++17 GDExtension**. All game logic runs on han
 | `Space` | snip the tail in the middle |
 | Left click a ribbon | snip right after that ribbon |
 | `R` | fly again after game over |
+| `F2` | demo: 14-ribbon tail and two rivals |
+| `F3` | show the live data-structure numbers |
 
 Rivals chase whatever looks cheapest: snipped ribbons look three times closer than you, so drop bait to escape. Three hits and the round is over.
 
@@ -50,7 +52,7 @@ The code is in `core/dsa/` (no STL containers), the game rules are in `core/sim/
 
 - [x] M1: data structures
 - [x] M2: Godot loads the C++
-- [ ] M3: playable slice (tail, catching, snipping, gusts and rivals done; demo key and telemetry next)
+- [x] M3: playable slice (tail, catching, snipping, gusts, rivals, F2 demo, F3 telemetry)
 - [ ] M4: full art and juice
 
 Design: [docs/specs/kitecut.md](docs/specs/kitecut.md)

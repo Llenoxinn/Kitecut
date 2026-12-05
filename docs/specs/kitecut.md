@@ -126,8 +126,8 @@ Powerpuff-style, **no original characters, names or logos**.
 - [x] 3.3 Snip (Space, or click a ribbon) → decoy chain drifts down. (`KiteSim::snip`/`snip_at`: O(1) `splitAfter`, dropped ribbons become falling decoys in a `VectorList` pool with gravity; `ribbon_at` picks the clicked ribbon; `tail_snipped(count)` signal; decoy rows are kind 3.)
 - [x] 3.4 `Gusts` queue + HUD strip showing the next 3. (`KiteSim` keeps at least 5 gusts in a `Queue<Gust>`; the front arrives after a 3.5-6.5 s countdown, is dequeued and pushes the kite sideways at 120-220 px/s for 1.5 s; `get_gust_forecast()` + `gust_arrived` signal; `gust_strip.gd` draws the next 3 cards with arrow, strength chevrons and countdown; wind streaks while a gust blows.)
 - [x] 3.5 Rivals + `BinaryHeap` targeting; decoy distraction; hearts and game over. (`core/dsa/MinHeap.hpp` in the course's TrackedMinHeap style; every 0.25 s each rival builds a `MinHeap` of targets with cost = distance / value (decoy 3, kite 1) and pops until it finds an unclaimed decoy or the kite; rivals arrive at 3 s, 45 s, 90 s (max 3); eating a decoy pauses 2 s; touching the kite costs a heart with 1.5 s of safety; touching the tail cuts after the nearest ribbon; 0 hearts freezes the round; signals `hit_taken`, `game_over`; R restarts.)
-- [ ] 3.6 F2 demo setup and F3 telemetry overlay.
-- [ ] 3.7 `tests/sim_test.cpp`: seeded run is deterministic, a snip keeps the correct lengths, rivals prefer decoys.
+- [x] 3.6 F2 demo setup and F3 telemetry overlay. (`KiteSim::demo_setup` = 14-ribbon tail, 2 rivals, full hearts; `get_telemetry()` reports tail, pools (size/capacity/resizes), gust queue, rival heap picks, and `live_blocks` vs `expected_live_blocks` (equal = leaks 0); F3 toggles a panel in the HUD.)
+- [x] 3.7 `tests/sim_test.cpp`: seeded run is deterministic, a snip keeps the correct lengths, rivals prefer decoys. (`test_same_seed_same_game` replays a scripted 60 s game with rivals; snip-length, decoy-preference and spreading tests from 3.3 and 3.5.)
 
 **M4. Powerpuff art and juice**
 - [ ] 4.1 Sky, skyline, kite, ribbons, rivals drawn in code with outlines.
