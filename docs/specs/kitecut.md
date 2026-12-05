@@ -130,8 +130,8 @@ Powerpuff-style, **no original characters, names or logos**.
 - [x] 3.7 `tests/sim_test.cpp`: seeded run is deterministic, a snip keeps the correct lengths, rivals prefer decoys. (`test_same_seed_same_game` replays a scripted 60 s game with rivals; snip-length, decoy-preference and spreading tests from 3.3 and 3.5.)
 
 **M4. Powerpuff art and juice**
-- [ ] 4.1 Sky, skyline, kite, ribbons, rivals drawn in code with outlines.
-- [ ] 4.2 POW/SNIP bursts, speed lines, screen shake driven by the signals.
+- [x] 4.1 Sky, skyline, kite, ribbons, rivals drawn in code with outlines. (Lineless atmospheric UPA daytime sky gradient + soft sun glow + flat-bottomed/ribbon/UPA-swirl clouds + distant two-tone peaks, 3-tier Townsville skyline with observation needle, glass bands & sun-glints, scalloped park treeline, faceted green meadow & pink leaf-trees; cel-inked Bezier hero kite with PPG eyes/blush/mood, sweeping 3-stripe candy flight trail, union-outlined bow-tie ribbons with 1–3 dots, and razor-wing rivals with serrated magenta lightning tails; single-source `palette.gd` and floating sticker `Control` HUD on a shared `Theme`.)
+- [x] 4.2 POW/SNIP bursts, speed lines, screen shake driven by the signals. (Signal-driven trauma² `Camera2D.offset` shake, overlapping-safe `Engine.time_scale` hit-stop, asymmetric white-rimmed comic bursts `"SNIP!"` / `"POW!"` / `"NOM!"` / `"+N"`, scissor slashes, 4-point sparkle clusters, tapered wind speed lines, `screen_tint.gdshader` hit frame with `shake_strength` and `reduce_flashing` accessibility controls; verified headless + live GPU screenshots across resolutions and grayscale.)
 
 **Stretch (only if M4 is done and time remains)**
 - [ ] S1 `HashTable` spatial grid with its own integer hash (no `std::hash`), only if brute-force collision is shown to be the slow part or the demo needs it.

@@ -1,137 +1,89 @@
 # Kite Cut — Art Direction
 
-Status: **in use since M3 task 3.2** (palette in `godot/scripts/palette.gd`, sky, skyline, kite and ribbons drawn in this style). M4 adds the full juice. It extends section 7 of [kitecut.md](kitecut.md).
+Status: **implemented in M4** (palette & typography in `godot/scripts/palette.gd`, screen-tint shader in `godot/shaders/screen_tint.gdshader`, render & juice in `godot/scripts/main.gd`, `godot/scripts/score_hud.gd`, `godot/scripts/hearts.gd`, `godot/scripts/gust_strip.gd`, `godot/scenes/main.tscn`). It extends section 7 of [kitecut.md](kitecut.md).
 
-> **Design inspiration: *The Powerpuff Girls*** (the 1998 Cartoon Network series). Every visual decision in this guide comes from its look. When in doubt, ask "would this fit in a Powerpuff Girls episode?"
+> **Design inspiration: *The Powerpuff Girls* (1998 Cartoon Network) & UPA mid-century animation**, grounded directly in Dexter's `assets/insp/` reference board (`01.jpg`, `ART.jpg`, `ARTSTYLE.jpg`, `download.jpg`, `The powerpuff girls.jpg`).
 
-What we take from it:
-- Flat candy colors, with the pink, blue and green trio as our three ribbon values.
-- Thick, confident ink outlines.
-- Huge expressive eyes on simple bodies.
-- A flat, graphic city skyline at the bottom of a bright sky.
-- Spiky villains against round heroes.
-- Comic action bursts ("POW!", "SNIP!").
-- Snappy, bouncy, mid-century (UPA-style) motion.
+The core visual contrast from all 5 references — **lineless luminous background vs. bold cel-inked foreground**:
+- **Background (100% lineless):** silky daytime cerulean-to-ice-blue vertical sky gradient with soft sunlit radiance, artisanal lineless clouds (flat-bottomed PPG puffs, sweeping lavender-shaded vector ribbon clouds, and airy `ART.jpg` puffs with thin sky-blue UPA spiral strokes), two-tone distant mountain peaks, 3-tier lineless Townsville mid-century skyline (pastel/warm/lilac far towers, mid towers with observation needle, glass ribbon windows and diagonal sun-glints, near slate-teal silhouettes), scalloped dark-teal park treeline, faceted geometric green meadow hills, and lineless two-tone pink leaf-trees.
+- **Foreground actors (bold `#1e1b1b` cel-ink outlines):** smooth organic hero kite with giant glossy 1998 PPG eyes, sweeping 3-stripe candy flight trail with white 4-point sparkles, union-outlined curved bow-tie ribbons (Blossom pink / Bubbles blue / Buttercup green + 1–3 ink-ringed white value dots), and sculpted dark-plum razor-wing villain kites with half-lidded glowing acid-lime eyes and serrated hot-magenta lightning tails.
+- **HUD & Comic FX:** double-rimmed Powerpuff sticker typography (`WHITE` outer halo + thick `#1e1b1b` ink outline + solid offset drop shadow) floating cleanly over the sky with zero bulky boxes, asymmetric comic bursts (`"SNIP!"`, `"POW!"`, `"NOM!"`, `"+N"`), trauma² camera shake, overlapping-safe hit-stop, and a flat graphic `canvas_item` hit-tint frame shader.
 
-What we do **not** take: any of its characters, names, logos, the city's name or traced art. Everything in the game is original and only *styled* after the show.
+What we do **not** take: any Powerpuff Girls characters, names, logos, the city's name or traced art. Everything is original and drawn in code.
 
-Sources applied: the `cartoon-style`, `vector-style`, `illustration-outlined-cartoon`, `game-feel`, `game-ui-ux`, `godot-shaders`, `godot-animation` and `godot-ui-control` skills. Those skills target Godot 4.7, while we use **4.6.2**; see section 8 for what that rules out.
+Sources applied: `ponytail`, `audit-ai-design-slop`, `better-colors`, `cartoon-style`, `vector-style`, `comic-book-style`, `environment-artist`, `illustration-outlined-cartoon`, `illustration-bold-pop`, `illustration-flat`, `game-feel`, `game-ui-ux`, `godot-shaders`, `godot-animation`, `godot-ui-control`, `godot-gdscript`, `godot-nodes-scenes` and `godot-gdscript-headless-testing`. Those Godot skills target 4.7 while we use **4.6.2**; see section 8 for what that rules out.
 
 ## 1. Rules (the style in five lines)
 
-1. **Silhouette first.** Every object must read as a solid black shape at 1x. That covers the kite, a ribbon, a rival and a gust icon.
-2. **Flat fills, ink outlines.** There are no gradients, textures or soft shadows. The one exception is the sky's flat color bands (section 3).
-3. **Exaggerate.** Big eyes, chunky shapes, short squat proportions, bouncy motion.
-4. **Limited palette, bold accents.** Use only the colors in section 2, with one saturated color per object.
-5. **Detail lives in shapes, not texture.** Highlights are white tapered slivers, never noise or blur.
+1. **Lineless background, inked foreground.** The environment uses atmospheric depth and sunlit/shaded planes with zero heavy black outlines so gameplay actors leap off the screen like cel animation over painted UPA plates.
+2. **Silhouette first.** Every gameplay object reads as a solid black shape at 1x (round organic hero kite, bow-tie ribbons, razor-wing rivals, directional gust arrows).
+3. **Exaggerate & simplify.** Giant glossy eyes, clean tiny `'u'` mouths, bold double-rimmed sticker numerals, snappy squash-and-stretch.
+4. **Cohesive color ramps.** Atmospheric cool blues/pastels in the sky and city; warm/saturated candy colors and high-contrast charcoal/toxic lime on gameplay actors.
+5. **No decorative box clutter.** Float sticker numerals and glossy hearts directly over the sky; reserve container panels for modals and the F3 telemetry table.
 
-## 2. Palette
+## 2. Palette & Typography
 
-| Token | Hex | Use |
+All color tokens, outline weights, and `SystemFont`/`FontVariation` builders live in one file: `godot/scripts/palette.gd`. No other `.gd`, `.gdshader` or `.tscn` file writes a raw hex value.
+
+| Group | Tokens (`palette.gd`) | Role |
 |---|---|---|
-| `INK` | `#1e1b1b` | every outline, pupils, brows, text outline. Never pure `#000`. |
-| `WHITE` | `#ffffff` | eye whites, highlight slivers, sparkles |
-| `KITE` / `KITE_SHADE` | `#ff3d7f` / `#c21f5b` | player kite (hot pink-red); shade for the thin cross-spars only |
-| `RIBBON_1` (pink) | `#ff8cc6` | 1-point ribbon |
-| `RIBBON_2` (blue) | `#4fc3f7` | 2-point ribbon |
-| `RIBBON_3` (green) | `#7ed957` | 3-point ribbon |
-| `RIVAL` / `RIVAL_ACCENT` | `#2b2525` / `#c2187a` | rival kites: near-black body, magenta trim |
-| `TOXIC` | `#b6ff3b` | rival eyes and the danger accent (gust "strong" icon, hit flash tint) |
-| `SKY_TOP` / `SKY_MID` / `SKY_LOW` | `#ff9ccf` / `#d9b8ff` / `#bfe6ff` | three flat horizontal sky bands (bubblegum, lilac, pale blue) |
-| `SUN` | `#ffe14d` | big round sun, window dots |
-| `SKYLINE` / `SKYLINE_FAR` | `#3b2a5a` / `#6a4f8f` | near and far rooftop silhouettes |
-| `CLOUD` | `#fff4fb` | puffy clouds (ink outlined) |
-
-The colors live in one place in code, as a GDScript `const` palette (for example `godot/scripts/palette.gd`). No other file may write a raw hex value.
+| Cel Ink & White | `INK` (`#1e1b1b`), `WHITE` (`#ffffff`) | Actor outlines, pupils, brows, sticker halos, drop shadows |
+| Daytime Sky | `SKY_ZENITH` (`#208fe6`) → `SKY_UPPER` (`#43bcf9`) → `SKY_LOWER` (`#8be0ff`) → `SKY_HORIZON` (`#dcf6ff`), `SUN_GLOW`, `SUN_RAY` | Silky GPU vertex-color vertical sky gradient + soft sun radiance |
+| Clouds | `CLOUD_TOP`, `CLOUD_SHADOW`, `CLOUD_LAVENDER`, `CLOUD_SWIRL` (`#36a0d4`) | Lineless PPG puffs, sweeping ribbon clouds, delicate `ART.jpg` UPA curls |
+| Skyline & Park | `PEAK_LIT/SHADE`, `CITY_FAR_*` (blue/warm/lilac), `CITY_MID_*` + `GLASS/GLINT`, `CITY_NEAR_*`, `BUSH_BACK/FRONT`, `HILL_TOP/MID/DEEP/SHADOW`, `TREE_PINK_LIT/SHADE/STEM` | 3-tier two-tone lineless Townsville city, observation needle, meadow & pink leaf-trees |
+| Hero & Ribbons | `KITE` (`#ff3b7d`), `KITE_LIGHT`, `KITE_SHADE`, `KITE_BLUSH`, `RIBBON` (`#ff6ab5`/`#38bfff`/`#7ce043`), `RIBBON_HILITE`, `RIBBON_SHADE` | Hero kite, sweeping 3-stripe candy trail, 1/2/3-pt bow-tie ribbons |
+| Villains & FX | `RIVAL` (`#221e2b`), `RIVAL_PANEL` (`#3b274a`), `RIVAL_ACCENT` (`#eb1e84`), `TOXIC` (`#b8ff38`), `SUN` (`#ffe042`), `BURST_PINK` (`#ff5ca8`) | Razor-wing rivals, lightning tails, comic bursts, active gusts, hit tint |
 
 ## 3. Shapes and characters
 
-**Player kite.** A diamond with a fat, rounded top. It's about 64 px tall at 1080p.
-- **Fill and highlight:** `KITE` fill, with one white highlight sliver on the upper-left edge.
-- **Cross-spars:** thin `KITE_SHADE` lines at the details weight (softer than ink, so the face reads first).
-- **Eyes:** two big eyes, white ellipses with an ink pupil and a white glint. The pupils look toward the heading, or toward the mouse in mouse mode. It blinks every 3–5 s, and squints on a hit.
-- **Mood:** a small mouth shows it. A grin with a long tail, worried when a rival is close.
-
-**Ribbons (tail).** Rounded rectangles with a little bow-tie knot.
-- **Color:** `RIBBON_1/2/3` by point value. A shape cue also shows the value, one, two or three white dots, so color is never the only signal.
-- **Spacing:** the follow-the-leader spacing comes from the sim.
-- **Flutter:** a sine-wave tilt per segment, applied in render only.
-
-**Rivals.** Spiky, angular diamonds in `RIVAL` with `RIVAL_ACCENT` trim, and zigzag tails.
-- **Face:** narrow `TOXIC` eyes under thick, angry slanted brows (tapered slivers, 4 px).
-- **Shape language:** spikes and points for rivals against rounds and curves for the player.
-
-**Decoys (cut tail).** The same ribbons, now tumbling and falling. Rivals that grab them get a "nom" burst.
-
-**Background (parallax, render only).**
-- Three flat sky bands and a big `SUN` circle with an ink outline.
-- Two or three puffy clouds (overlapping circles, one shared ink outline) drifting slowly.
-- Far skyline `SKYLINE_FAR`, near skyline `SKYLINE` with chunky `SUN` window dots, and the odd antenna and water tower.
-- Nothing in the background is outlined thinner than the details weight (section 4).
-
-**Sparkles.** These are "+" clusters: one big plus and two small ones. They appear on pickups and on the title screen, never as random noise.
+- **Player kite:** 32-segment Bezier-curved plump kite silhouette (`LINE_SILHOUETTE` ink outline), `KITE_LIGHT` cel highlight facet, tapered `WHITE` shoulder crescent, giant circular-oval PPG eyes with hot-pink iris ring + dual white catchlights + mouse/heading tracking + blink/squint, tiny blush ovals, and mood mouth (`'u'` smile, joyful `'D'` with tail `>= 6`, tiny `'o'` when rival `< 280 px`). Trails a sweeping 3-stripe candy flight banner with white specular lines and 4-point sparkles.
+- **Ribbons (tail & sky):** Bezier-curved bow-tie wings with lower fold shade, upper glossy sheen, central knot, union `INK` outline, and 1–3 ink-ringed white value dots so value reads without color.
+- **Rivals:** Swept-back angular hawk-wing villain kites (`RIVAL` + `RIVAL_PANEL` wing planes + `RIVAL_ACCENT` chevron & serrated lightning tail) with half-lidded `TOXIC` eyes under thick slanted brows.
 
 ## 4. Line and fill (Godot technique)
 
-Outline weights at a **1920x1080** reference (scale with the viewport):
-
-| Weight | px | Used for |
-|---|---|---|
-| Silhouette | 6 | kite, rival, ribbon outer edge, skyline, sun |
-| Parts | 4 | bow knots, eye outlines |
-| Details | 3 | kite spars, ribbon outlines, eye whites, smile |
-
-- **Draw in code, no image assets.** Use `_draw()` (`draw_colored_polygon` + `draw_polyline(..., closed, width, antialiased=true)`) or `Polygon2D` + `Line2D` (`joint_mode = round`, `begin/end_cap_mode = round`).
-- **Union outline:** for shapes that join (kite body plus spars, tail ribbons that overlap), draw **all ink outlines first** at their weight, **then all fills**. That way two shapes of the same color never show a seam. This follows the union-outline rule in `illustration-outlined-cartoon`.
-- **Highlights and brows are tapered slivers.** Build them as a polygon that swells in the middle and comes to a point at both ends, never a round-capped line of one width.
-- **Shader:** we need one only for the screen-flash tint (section 5), a `canvas_item` shader with a `source_color` uniform. Outlines are geometry, not shaders. Every `.gdshader` must pass the headless compile check from `godot-shaders`.
+Outline weights at **1920x1080** reference (gameplay actors, bursts & HUD only):
+- `LINE_SILHOUETTE` (`6 px`): hero kite, rivals, HUD modal borders.
+- `LINE_PARTS` (`4 px`): bow-tie outlines, eye blinks/squints, gust chevrons, comic bursts.
+- `LINE_DETAILS` (`3 px`): eye contours, smile, kite tail string, gust arrows.
+- **Union outlines** on joined actor shapes (bow-tie wings + knot); **zero image assets**; **1 `canvas_item` shader** (`godot/shaders/screen_tint.gdshader`, compiled headless with zero `SHADER ERROR`).
 
 ## 5. Juice (from `game-feel`)
 
-Juice is **visual only**. It never changes the C++ sim. It attaches to the signals `KiteWorld` emits (M3 adds `ribbon_caught`, `tail_snipped`, `hit_taken`, `game_over`). It's never polled.
+Signal-driven (`score_changed`, `tail_snipped`, `gust_arrived`, `hit_taken`, `game_over` + visual rival chewing state) — never feeds back into C++:
 
-| Event | Tier | Camera trauma | Hit-stop | Extras |
+| Event | Tier | Trauma | Hit-stop | Visuals |
 |---|---|---|---|---|
-| ribbon caught | small | 0.15 | none | ribbon pops (scale 1.3→1, TRANS_BACK), sparkle "+", tick sound |
-| gust arrives | small | 0.20 | none | gust card slides out, wind lines across the screen |
-| tail snipped | medium | 0.40 | 0.05 s | **"SNIP!"** comic burst text, ink scissor slash, kite squash and stretch (it gets lighter) |
-| rival eats decoy | small | 0.10 | none | "nom" burst at the rival |
-| hit by rival | large | 0.80 | 0.12 s | **"POW!"** burst, `TOXIC` tint flash, kite squint |
-| game over | large | 1.00 | 0.15 s | slow fall, big title card |
+| ribbon caught | small | 0.15 | none | kite squash/stretch, tail ribbon pop, score pop, 4-point sparkles, `"+N"` burst |
+| gust arrives | small | 0.20 | none | gust strip card slide/pop, tapered white wind speed streaks |
+| tail snipped | medium | 0.40 | 0.05 s | offset `"SNIP!"` asymmetric comic burst, ink+white X scissor slash, kite stretch, sparkles |
+| rival eats decoy | small | 0.10 | none | `"NOM!"` comic burst at rival |
+| hit by rival | large | 0.80 | 0.12 s | offset `"POW!"` burst (leaves squinting kite visible!), `TOXIC` frame tint shader, recoil |
+| game over | large | 1.00 | 0.15 s | `KITE` tint, chunky sticker Game Over card with auto-focused `FLY AGAIN (R)` button |
 
-- **Shake:** decaying trauma² on the `Camera2D` **offset**, using summed sines and real-time decay. The kite never shakes, only the camera does.
-- **Hit-stop:** `Engine.time_scale`. Only the newest call restores it (the overlapping-hits pattern), and the timer has `ignore_time_scale = true`.
-- **Ease everything that moves:** `TRANS_BACK`/`EASE_OUT` for pops, ease-out for settling. Kill the previous tween on a property before starting a new one.
-- **Accessibility:** a shake strength from 0 to 100 %, and "reduce flashing" (a tint instead of a flash, never more than 3 flashes per second).
+Wall-clock `Time.get_ticks_usec()` delta (clamped) decays trauma² on `Camera2D.offset` cleanly to `Vector2.ZERO`; incrementing `_hit_stop_id` + `ignore_time_scale = true` keeps overlapping hits safe; exported `shake_strength` (`0..1`), `reduce_flashing` (`calm_mode`), and WCAG `>= 0.34 s` flash spacing (`<= 3/s`).
 
 ## 6. HUD and UI (from `game-ui-ux` / `godot-ui-control`)
 
-- **Viewport:** reference **1920x1080**, `stretch/mode = canvas_items`, `stretch/aspect = expand` (set in `godot/project.godot` since M3 task 3.2).
-- **Layering:** the HUD is a `CanvasLayer` with a `Control` tree, anchored to edges and corners and laid out with containers. There are no hard-coded positions.
-  - **Top-left:** score in big chunky numerals, with an ink outline.
-  - **Top-right:** hearts, as three drawn hearts.
-  - **Right edge:** the gust strip. It shows three cards in arrival order, each with an arrow icon for direction, chevrons for strength and a countdown. The information never relies on color alone.
-- **Event-driven:** the HUD updates from signals, never by polling in `_process`. It sets its initial values once on connect.
-- **Text:** at least 18 px at 1080p. Comic burst text ("SNIP!", "POW!") uses a chunky display font with an ink outline (`outline_size` on the Label theme). The font must be licensed for free use (for example SIL OFL), and its licence file is committed next to it.
-- **Theme:** one `Theme` resource for all UI. Per-node overrides are exceptions only.
-- **Menus:** title, pause and game over are a screen stack. The first button is focused on open, and they're navigable by keyboard and gamepad.
+- `1920x1080`, `stretch/mode = canvas_items`, `stretch/aspect = expand`.
+- `HUD` (`CanvasLayer`) holds `TintRect` + `HUDRoot` (`Control`, `PRESET_FULL_RECT`, `MOUSE_FILTER_IGNORE`) on a single shared `Theme` with `MarginContainer`/`HBoxContainer`/`VBoxContainer`/`CenterContainer`:
+  - **Top-left:** `ScoreHud` floating double-rimmed slanted sticker numerals + `"SCORE"` eyebrow (no boxy pill).
+  - **Top-right:** `Hearts` floating white-haloed glossy hearts (no capsule cage).
+  - **Right edge:** compact `GustStrip` (`168 px` wide) with `"NEXT GUSTS"` / `"GUST NOW!"` eyebrow, directional arrow, 1–3 chevrons, countdown, and active `TOXIC` pop.
+  - **Bottom-left:** monospace `TelemetryPanel` (`F3`).
+  - **Center:** `GameOverCard` sticker modal with auto-focused `RestartButton`.
 
-## 7. Animation
+## 7. Animation & 8. Godot 4.6.2 limits
 
-- **Tweens** handle short code-driven motion (pops, card slides, flash fades). An `AnimationPlayer` is used only if a looping idle (kite bob, blink) gets fiddly in code.
-- **Render-only wobble:** kite bob, ribbon flutter and eye blinks use time inside the draw code. They never feed back into the sim.
-
-## 8. Godot 4.6.2 limits (the skills assume 4.7)
-
-These are **not available** to us: `Control.offset_transform_*` (container-child pops), `Tween.tween_await()` and the `VirtualJoystick` node. Instead, pop a container child by animating a non-container wrapper, and await `finished` signals or timers. If one of these is ever needed, upgrade the editor and re-pin godot-cpp (AGENTS P6) first.
+Tweens handle pops, slides, squash/stretch and tint fades (all killing prior tweens and using `set_ignore_time_scale(true)`). Godot 4.6.2 omits `Control.offset_transform_*`, `Tween.tween_await()` and `VirtualJoystick`; pops use custom `_draw()` scale (`ScoreHud`, `Hearts`, `GustStrip`) and timers use `await create_timer(...).timeout`.
 
 ## 9. Checks (done = all true)
 
-- [ ] No raw hex outside the palette file; no gradient other than the sky bands.
-- [ ] Every filled shape has an `INK` outline at one of the three weights.
-- [ ] A grayscale screenshot still separates the kite, ribbons, rivals and background.
-- [ ] Ribbon value and gust strength readable without color (dots, chevrons).
-- [ ] Shake and hit-stop always return to rest (offset 0, `time_scale` 1.0) — checked headless by firing two events 30 ms apart.
-- [ ] HUD fits at 1280x720, 1920x1080 and 2560x1080 (`--resolution`, screenshots), nothing overlaps.
-- [ ] Any `.gdshader` passes the headless compile check.
-- [ ] No Powerpuff Girls characters, names, logos or traced art anywhere.
+- [x] No raw hex outside `godot/scripts/palette.gd`; zero image assets.
+- [x] Background is 100% lineless atmospheric UPA art; foreground gameplay actors wear bold `INK` outlines at the three weights.
+- [x] Grayscale screenshot separates kite, ribbons, rivals, clouds and skyline cleanly.
+- [x] Ribbon value (1–3 dots) and gust strength (1–3 chevrons + arrows) read without color.
+- [x] Shake, hit-stop, stretch and score pop return to rest after overlapping hits 30 ms apart (`verify_m4.gd`: 39 passed, 0 failed).
+- [x] HUD fits with zero overlap at 1280x720, 1920x1080, 2560x1080 and 4:3, and Game Over button grabs focus on open.
+- [x] `godot/shaders/screen_tint.gdshader` passes headless compile check with zero `SHADER ERROR`.
+- [x] No Powerpuff Girls characters, names, logos or traced art anywhere.
