@@ -222,6 +222,7 @@ private:
                 if (hearts_ <= 0) {
                     hearts_ = 0;
                     game_over_ = true;
+                    return;  // frozen now: no more eating or cutting this step
                 }
                 continue;
             }
@@ -425,6 +426,8 @@ public:
     }
     int heap_picks() const { return heap_picks_; }
 
+    void clear_rivals() { rivals_.clear(); }  // used by the F2 demo and tests
+
     const VectorList<Rival>& rivals() const { return rivals_; }
     int hearts() const { return hearts_; }
     bool invulnerable() const { return invuln_ > 0.0f; }
@@ -436,6 +439,7 @@ public:
 
     // Space: cut after the middle ribbon. Returns how many ribbons dropped (0 = nothing cut).
     int snip() {
+        if (game_over_) return 0;  // the round is frozen
         Tail::List dropped;
         if (!tail_.cut_middle(dropped)) return 0;
         return drop_into_decoys(dropped);
@@ -443,6 +447,7 @@ public:
 
     // Click: cut right after the ribbon at `index` (0 = nearest the kite).
     int snip_at(int index) {
+        if (game_over_) return 0;  // the round is frozen
         Tail::List dropped;
         if (!tail_.cut_after(tail_.node_at(index), dropped)) return 0;
         return drop_into_decoys(dropped);

@@ -906,6 +906,55 @@ static void test_same_seed_same_game() {
     CHECK(a.score() != c.score() || a.state().x != c.state().x);   // another seed is another game
 }
 
+// ---------------------------------------------------------------- Review fixes (M3)
+
+// One clean hit: only this rival is in the sky, it starts on the kite.
+static void hit_once(KiteSim& s) {
+    s.clear_rivals();
+    s.spawn_rival(s.state().x, s.state().y, 0.0f);
+    s.step(1.0f / 60.0f, 0.0f);
+    s.clear_rivals();                                        // it must not hit again later
+}
+
+static void test_game_over_freezes_snips() {
+    KiteSim s = make_rival_sim(51);
+    for (int k = 0; k < KiteSim::kHearts; ++k) {
+        hit_once(s);
+        run(s, KiteSim::kInvulnTime + 0.1f);
+        s.clear_rivals();
+    }
+    CHECK(s.game_over() && s.hearts() == 0);
+    for (int i = 0; i < 6; ++i) s.add_ribbon(1);             // a full tail to (not) snip
+    const int len = s.tail().length(), snips = s.snips(), decoys = s.decoys().size();
+    CHECK(len == 6);
+    CHECK(s.snip() == 0);                                    // Space does nothing once it is over
+    CHECK(s.snip_at(0) == 0);                                // nor does a click
+    CHECK(s.tail().length() == len && s.snips() == snips && s.decoys().size() == decoys);
+}
+
+static void test_game_over_stops_collisions() {
+    // the last heart goes; a second rival in the same step must not also cut the tail
+    KiteSim s = make_rival_sim(52);
+    s.set_speed(150.0f);
+    for (int i = 0; i < 6; ++i) s.add_ribbon(1);
+    for (int k = 0; k < KiteSim::kHearts - 1; ++k) {         // down to one heart
+        hit_once(s);
+        run(s, KiteSim::kInvulnTime + 0.1f);
+        s.clear_rivals();
+    }
+    CHECK(s.hearts() == 1 && !s.game_over() && s.tail().length() == 6);
+    // the killing rival first, then a tail-cutter, both in the same step
+    const int len = s.tail().length();
+    const Tail::Node* r3 = s.tail().node_at(3);
+    CHECK(r3 != nullptr);
+    s.clear_rivals();
+    s.spawn_rival(s.state().x, s.state().y, 0.0f);           // takes the last heart
+    s.spawn_rival(r3->data.x, r3->data.y, 90.0f);            // would cut the tail in the same loop
+    s.step(1.0f / 60.0f, 0.0f);
+    CHECK(s.game_over());
+    CHECK(s.tail().length() == len);                         // the round froze before the cut
+}
+
 int main() {    test_flight();
     test_steering();
     test_steer_toward();
@@ -949,6 +998,8 @@ int main() {    test_flight();
     test_live_blocks_match_telemetry();
     test_heap_picks_counted();
     test_same_seed_same_game();
+    test_game_over_freezes_snips();
+    test_game_over_stops_collisions();
     // Leak check: KiteSim owns the tail LinkedList (later also the gust Queue and pools),
     // so every node the tests made must be freed by now.
     CHECK(dsa::live_allocations() == 0);
