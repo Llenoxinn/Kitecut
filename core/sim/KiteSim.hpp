@@ -261,7 +261,10 @@ private:
             d.vy += kDecoyGravity * dt;
             d.x += d.vx * dt;
             d.y += d.vy * dt;
-            if (has_arena() && d.y > arena_h_ + kDespawnPad) decoys_.removeSwap(i);
+            if (has_arena() && d.y > arena_h_ + kDespawnPad) {
+                decoys_.removeSwap(i);
+                retarget_all();  // slots moved: a rival's target index may now point at another decoy
+            }
         }
     }
 

@@ -955,6 +955,31 @@ static void test_game_over_stops_collisions() {
     CHECK(s.tail().length() == len);                         // the round froze before the cut
 }
 
+static void test_rivals_repick_when_decoy_falls_out() {
+    // a short sky so decoys fall out fast; the only rival is far away and cannot eat them
+    KiteSim s = make_sim(0.0f, 220.0f);
+    s.set_arena(1920.0f, 620.0f);
+    s.reset(960.0f, 560.0f, 0.0f);
+    s.set_seed(53);
+    s.set_rivals_enabled(true);
+    for (int i = 0; i < 6; ++i) s.add_ribbon(1);
+    s.snip();                                                // 3 decoys, each with its own fall speed
+    s.spawn_rival(100.0f, 100.0f, 90.0f);
+    s.step(1.0f / 60.0f, 0.0f);
+    bool every_removal_repicked = true;
+    int removals = 0;
+    for (int i = 0; i < 120 && s.decoys().size() > 0; ++i) {
+        const int decoys = s.decoys().size(), picks = s.heap_picks();
+        s.step(1.0f / 60.0f, 0.0f);
+        if (s.decoys().size() < decoys) {
+            removals++;
+            every_removal_repicked = every_removal_repicked && s.heap_picks() > picks;
+        }
+    }
+    CHECK(removals >= 1 && s.decoys().size() == 0);
+    CHECK(every_removal_repicked);                           // slots moved, so the rival re-picked at once
+}
+
 int main() {    test_flight();
     test_steering();
     test_steer_toward();
@@ -1000,6 +1025,7 @@ int main() {    test_flight();
     test_same_seed_same_game();
     test_game_over_freezes_snips();
     test_game_over_stops_collisions();
+    test_rivals_repick_when_decoy_falls_out();
     // Leak check: KiteSim owns the tail LinkedList (later also the gust Queue and pools),
     // so every node the tests made must be freed by now.
     CHECK(dsa::live_allocations() == 0);
