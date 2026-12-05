@@ -37,6 +37,8 @@ g++ -std=c++17 -Wall -Wextra -Werror tests/dsa_test.cpp -o dsa_test && ./dsa_tes
 g++ -std=c++17 -Wall -Wextra -Werror tests/sim_test.cpp -o sim_test && ./sim_test
 ```
 
+GitHub Actions CI ([`.github/workflows/tests.yml`](.github/workflows/tests.yml)) runs these tests, `-DNDEBUG` and `-fno-exceptions` checks, and the core lint greps on Linux and Windows on every push and pull request to `main`.
+
 ## Data structures
 
 | Structure | Used for | Key cost |

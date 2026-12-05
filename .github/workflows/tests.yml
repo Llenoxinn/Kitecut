@@ -1,0 +1,100 @@
+# Runs the C++17 core tests and core header lint greps on Linux and Windows.
+name: C++ tests and lint
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-lint:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+
+    defaults:
+      run:
+        # Use bash on both runners (Windows uses Git Bash with its preinstalled MinGW g++).
+        shell: bash
+
+    steps:
+      - name: Checkout repository (no submodules)
+        uses: actions/checkout@v4
+        with:
+          submodules: false
+
+      - name: Show compiler version
+        run: |
+          which g++
+          g++ --version
+
+      - name: Build and run C++ tests (debug and -DNDEBUG release)
+        run: |
+          set -eo pipefail
+          tmpdir="$(mktemp -d)"
+          trap 'rm -rf "$tmpdir"' EXIT
+
+          # Compile, run, and verify 0 failed checks and live_allocations = 0.
+          run_test() {
+            local src="$1" name="$2"
+            shift 2
+            local bin="$tmpdir/$name"
+            local out="$tmpdir/${name}.out"
+            g++ -std=c++17 -Wall -Wextra -Werror "$@" "$src" -o "$bin"
+            # Stream output before failing on non-zero exit; strip CR for Windows output.
+            "$bin" | tr -d '\r' | tee "$out"
+            grep -qxE '[1-9][0-9]* checks, 0 failed, live_allocations = 0' "$out"
+            if grep -qE 'live_allocations = ([^0]|0[^[:space:]])' "$out"; then
+              echo "::error::Non-zero live_allocations reported by $src"
+              exit 1
+            fi
+          }
+
+          run_test tests/dsa_test.cpp dsa_test
+          run_test tests/sim_test.cpp sim_test
+          run_test tests/dsa_test.cpp dsa_test_release -DNDEBUG
+
+      - name: Check -fno-exceptions compatibility (godot-cpp builds without exceptions)
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror -fno-exceptions -fsyntax-only tests/dsa_test.cpp
+          g++ -std=c++17 -Wall -Wextra -Werror -fno-exceptions -fsyntax-only tests/sim_test.cpp
+
+      - name: Lint core headers (no STL containers, Godot, exceptions, or std::move)
+        run: |
+          # Fail if grep finds a match (rc=0) or hits an error such as missing files (rc>=2).
+          forbid_grep() {
+            local label="$1" flags="$2" pattern="$3"
+            shift 3
+            set +e
+            grep "$flags" "$pattern" "$@"
+            local rc=$?
+            set -e
+            if [ "$rc" -eq 0 ]; then
+              echo "::error::Lint failed: $label"
+              exit 1
+            elif [ "$rc" -ne 1 ]; then
+              echo "::error::grep error ($rc) while checking: $label"
+              exit "$rc"
+            fi
+          }
+
+          # Lint 1: zero STL containers in core/dsa/*.hpp
+          forbid_grep "STL container in core/dsa/*.hpp" -nE \
+            '\bstd::(vector|list|deque|stack|queue|priority_queue|unordered_map|map|set|hash)\b' \
+            core/dsa/*.hpp
+
+          # Lint 2: no Godot references in core/*/*.hpp
+          forbid_grep "Godot reference in core/*/*.hpp" -ni \
+            'godot' \
+            core/*/*.hpp
+
+          # Lint 3: no throw, try, noexcept, or std::move in core/*/*.hpp
+          forbid_grep "throw/try/noexcept/std::move in core/*/*.hpp" -nE \
+            '\b(throw|try|noexcept)\b|\bstd::move\b' \
+            core/*/*.hpp
