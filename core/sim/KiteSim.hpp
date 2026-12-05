@@ -105,6 +105,7 @@ private:
     int hearts_ = kHearts;
     float invuln_ = 0.0f;            // seconds of safety left after a hit
     bool game_over_ = false;
+    int heap_picks_ = 0;             // MinHeap builds + pops so far (F3 overlay)
 
     // A candidate target in a rival's MinHeap: cheaper is better.
     struct Target {
@@ -144,6 +145,7 @@ private:
         }
         rv.target_kind = t.kind;
         rv.target_index = t.index;
+        heap_picks_++;
     }
 
     void retarget_all() {
@@ -398,6 +400,31 @@ public:
         rivals_.push_back(rv);
     }
 
+    static constexpr int kDemoRibbons = 14;
+
+    // F2: the class demo's starting state. A 14-ribbon tail (sluggish kite), two
+    // rivals diving in from the top corners, full hearts. Press Space to escape.
+    void demo_setup() {
+        tail_.clear();
+        for (int i = 0; i < kDemoRibbons; i++) add_ribbon(1 + i % 3);
+        rivals_.clear();
+        const float w = has_arena() ? arena_w_ : 1920.0f;
+        spawn_rival(200.0f, -40.0f, 135.0f);
+        spawn_rival(w - 200.0f, -40.0f, 225.0f);
+        hearts_ = kHearts;
+        invuln_ = 0.0f;
+        game_over_ = false;
+    }
+
+    // F3: heap blocks the sim should own right now: one node per tail ribbon plus
+    // one array per pool that has allocated. Equal to dsa::live_allocations()
+    // (when this is the only sim alive) means nothing leaked.
+    int expected_live_blocks() const {
+        return tail_.length() + (floating_.capacity() > 0 ? 1 : 0) +
+               (decoys_.capacity() > 0 ? 1 : 0) + (rivals_.capacity() > 0 ? 1 : 0);
+    }
+    int heap_picks() const { return heap_picks_; }
+
     const VectorList<Rival>& rivals() const { return rivals_; }
     int hearts() const { return hearts_; }
     bool invulnerable() const { return invuln_ > 0.0f; }
@@ -482,6 +509,7 @@ public:
         hearts_ = kHearts;
         invuln_ = 0.0f;
         game_over_ = false;
+        heap_picks_ = 0;
         spawn_timer_ = 0.0f;
         score_ = 0;
         state_.x = x;

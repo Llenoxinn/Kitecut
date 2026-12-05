@@ -845,6 +845,47 @@ static void test_rivals_reset_and_deterministic() {
     CHECK(a.rivals().size() == 0 && a.hearts() == KiteSim::kHearts && !a.game_over() && !a.invulnerable());
 }
 
+// ---------------------------------------------------------------- Demo + telemetry (M3 task 3.6)
+
+static void test_demo_setup() {
+    KiteSim s = make_rival_sim(41);
+    s.add_ribbon(1);
+    s.demo_setup();                                          // F2: the class demo's starting state
+    CHECK(s.tail().length() == KiteSim::kDemoRibbons);
+    CHECK(s.rivals().size() == 2);
+    CHECK(near(s.effective_turn_speed_deg(), 220.0f * Tail::kMinTurnFactor));   // heavy and sluggish
+    CHECK(s.hearts() == KiteSim::kHearts && !s.game_over());
+    CHECK(s.snip() == KiteSim::kDemoRibbons / 2);             // Space drops half...
+    CHECK(s.effective_turn_speed_deg() > 220.0f * Tail::kMinTurnFactor);        // ...and the kite gets nimble
+}
+
+static void test_live_blocks_match_telemetry() {
+    // F3 shows live_allocations next to what the sim should own: tail nodes plus
+    // one array per non-empty pool. Equal means no leak.
+    const int base = dsa::live_allocations();
+    {
+        KiteSim s = make_rival_sim(42);
+        s.set_speed(220.0f);
+        CHECK(s.expected_live_blocks() == dsa::live_allocations() - base);
+        run(s, 6.0f);
+        for (int i = 0; i < 8; ++i) s.add_ribbon(2);
+        s.snip();
+        run(s, 2.0f);
+        CHECK(s.expected_live_blocks() == dsa::live_allocations() - base);
+    }
+    CHECK(dsa::live_allocations() == base);
+}
+
+static void test_heap_picks_counted() {
+    KiteSim s = make_rival_sim(43);
+    CHECK(s.heap_picks() == 0);
+    s.spawn_rival(500.0f, 200.0f, 90.0f);
+    s.step(1.0f / 60.0f, 0.0f);
+    CHECK(s.heap_picks() == 1);                              // one MinHeap build + pop per retarget
+    run(s, 1.0f);
+    CHECK(s.heap_picks() >= 4);                              // every 0.25 s
+}
+
 int main() {    test_flight();
     test_steering();
     test_steer_toward();
@@ -884,6 +925,9 @@ int main() {    test_flight();
     test_safe_time_after_hit();
     test_rival_cuts_tail();
     test_rivals_reset_and_deterministic();
+    test_demo_setup();
+    test_live_blocks_match_telemetry();
+    test_heap_picks_counted();
     // Leak check: KiteSim owns the tail LinkedList (later also the gust Queue and pools),
     // so every node the tests made must be freed by now.
     CHECK(dsa::live_allocations() == 0);
