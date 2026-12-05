@@ -128,6 +128,7 @@ bool KiteWorld::is_game_over() const {
 void KiteWorld::demo_setup() {
     sim_.demo_setup();
     emit_signal("hit_taken", sim_.hearts());  // hearts are full again: let the HUD know
+    emit_signal("score_changed", sim_.score());  // and the score is back to 0
 }
 
 Dictionary KiteWorld::get_telemetry() const {

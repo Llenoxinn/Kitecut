@@ -1014,6 +1014,21 @@ static void test_gust_tier() {
     CHECK(KiteSim::gust_tier(5.0f) == 1 && KiteSim::gust_tier(999.0f) == 3);   // clamped
 }
 
+static void test_demo_is_a_clean_start() {
+    // pressed late in a messy round: past 90 s, decoys falling, a score, maybe game over
+    KiteSim s = make_rival_sim(63);
+    s.set_speed(260.0f);
+    for (int i = 0; i < 6; ++i) s.add_ribbon(2);
+    s.snip();
+    run(s, 95.0f);
+    s.demo_setup();
+    CHECK(s.decoys().size() == 0 && s.floating().size() == 0);   // no leftover bait or sky ribbons
+    CHECK(s.score() == 0 && s.snips() == 0);
+    CHECK(s.tail().length() == KiteSim::kDemoRibbons && !s.game_over());
+    s.step(1.0f / 60.0f, 0.0f);
+    CHECK(s.rivals().size() == 2);                           // the schedule does not add a third
+}
+
 int main() {    test_flight();
     test_steering();
     test_steer_toward();
@@ -1063,6 +1078,7 @@ int main() {    test_flight();
     test_long_step_handles_every_gust();
     test_reset_mid_gust_clears_it();
     test_gust_tier();
+    test_demo_is_a_clean_start();
     // Leak check: KiteSim owns the tail LinkedList (later also the gust Queue and pools),
     // so every node the tests made must be freed by now.
     CHECK(dsa::live_allocations() == 0);

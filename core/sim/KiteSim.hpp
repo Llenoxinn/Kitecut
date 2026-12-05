@@ -419,12 +419,19 @@ public:
 
     static constexpr int kDemoRibbons = 14;
 
-    // F2: the class demo's starting state. A 14-ribbon tail (sluggish kite), two
-    // rivals diving in from the top corners, full hearts. Press Space to escape.
+    // F2: the class demo's starting state, the same every time it is pressed:
+    // a 14-ribbon tail (sluggish kite), two rivals diving in from the top corners,
+    // full hearts, an empty sky, score 0. Press Space to escape.
     void demo_setup() {
         tail_.clear();
         for (int i = 0; i < kDemoRibbons; i++) add_ribbon(1 + i % 3);
-        rivals_.clear();
+        decoys_.clear();
+        floating_.clear();
+        spawn_timer_ = 0.0f;
+        score_ = 0;
+        snips_ = 0;
+        elapsed_ = kRivalSecondAt;  // the schedule wants exactly 2 rivals now
+        clear_rivals();
         const float w = has_arena() ? arena_w_ : 1920.0f;
         spawn_rival(200.0f, -40.0f, 135.0f);
         spawn_rival(w - 200.0f, -40.0f, 225.0f);
