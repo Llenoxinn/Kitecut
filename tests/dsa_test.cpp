@@ -1,4 +1,4 @@
-// tests/dsa_test.cpp - tests for core/dsa/{VectorList,LinkedList,Queue}.hpp
+// tests/dsa_test.cpp - tests for core/dsa/{VectorList,LinkedList,Queue,MinHeap}.hpp
 // Build: g++ -std=c++17 -Wall -Wextra -Werror tests/dsa_test.cpp -o dsa_test && ./dsa_test
 // Built without NDEBUG, so the debug asserts (index range, split_after keep_count) are on.
 #include <cstddef>
@@ -10,6 +10,7 @@
 #include "../core/dsa/VectorList.hpp"
 #include "../core/dsa/LinkedList.hpp"
 #include "../core/dsa/Queue.hpp"
+#include "../core/dsa/MinHeap.hpp"
 
 static int g_checks = 0;
 static int g_fails = 0;
@@ -248,10 +249,67 @@ static void test_queue() {
     }
     CHECK(dsa::live_allocations() == base);
 }
+// ------------------------------------------------------------------- MinHeap
+
+struct Target { float cost; int id; };
+static bool operator<(const Target &a, const Target &b) { return a.cost < b.cost; }
+
+static void test_minheap() {
+    const int base = dsa::live_allocations();
+    {
+        MinHeap<int> h;
+        int out = -1;
+        CHECK(h.empty() && h.getSize() == 0);
+        CHECK(!h.extractMin(out) && out == -1);   // empty: nothing to take
+
+        const int vals[] = {40, -10, 25, 7, -25, 12, 7};
+        for (int v : vals) CHECK(h.insert(v));
+        CHECK(h.getSize() == 7 && h.getMin() == -25);
+
+        const int sorted[] = {-25, -10, 7, 7, 12, 25, 40};
+        bool ok = true;
+        for (int s : sorted) ok = ok && h.extractMin(out) && out == s;   // smallest first, every time
+        CHECK(ok && h.empty());
+        CHECK(dsa::live_allocations() == base);   // a fixed array: no heap memory
+    }
+
+    // fill to capacity (slot 0 is unused, so MAX - 1 items fit), then refuse one more
+    {
+        MinHeap<int> h;
+        for (int i = 0; i < MinHeap<int>::MAX - 1; ++i) CHECK(h.insert(1000 - i));
+        CHECK(h.full() && !h.insert(5));
+        CHECK(h.getMin() == 1000 - (MinHeap<int>::MAX - 2));
+    }
+
+    // many values in a scrambled order come out sorted
+    {
+        MinHeap<int> h;
+        for (int i = 0; i < 50; ++i) h.insert((i * 37) % 50);
+        int out = 0, prev = -1;
+        bool ok = true;
+        while (h.extractMin(out)) { ok = ok && out >= prev; prev = out; }
+        CHECK(ok && prev == 49);
+    }
+
+    // works on structs that define operator< (rival targets: cheapest first)
+    {
+        MinHeap<Target> h;
+        h.insert(Target{3.5f, 1});
+        h.insert(Target{0.5f, 2});
+        h.insert(Target{2.0f, 3});
+        Target t{};
+        CHECK(h.extractMin(t) && t.id == 2);
+        CHECK(h.extractMin(t) && t.id == 3);
+        MinHeap<Target> copy(h);                  // a copy is a separate heap
+        CHECK(copy.extractMin(t) && t.id == 1 && h.getSize() == 1 && copy.empty());
+    }
+}
+
 int main() {
     test_vectorlist();
     test_linkedlist();
     test_queue();
+    test_minheap();
     CHECK(dsa::live_allocations() == 0);   // every structure is gone: zero leaks
 
     std::printf("%d checks, %d failed, live_allocations = %d\n", g_checks, g_fails, dsa::live_allocations());

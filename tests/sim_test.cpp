@@ -664,6 +664,375 @@ static void test_snip_first_and_after_catch() {
     CHECK(s.decoys().get(3).points == 3);
 }
 
+// ---------------------------------------------------------------- Gusts (M3 task 3.4)
+
+static void test_gust_forecast_fills() {
+    KiteSim none = make_sim(0.0f, 90.0f);                    // no arena: no weather
+    run(none, 1.0f);
+    CHECK(none.gusts().size() == 0);
+
+    KiteSim s = make_arena_sim(21);
+    s.step(1.0f / 60.0f, 0.0f);
+    CHECK(s.gusts().size() >= KiteSim::kGustLookahead);       // always at least 5 lined up
+    CHECK(s.time_to_next_gust() > 0.0f);
+    bool ok = true;
+    for (int i = 0; i < s.gusts().size(); ++i) {
+        const KiteSim::Gust g = s.gusts().peek(i);
+        ok = ok && (g.dir == -1 || g.dir == 1) && g.strength >= 120.0f && g.strength <= 220.0f;
+    }
+    CHECK(ok);
+}
+
+static void test_gusts_arrive_in_order() {
+    KiteSim s = make_arena_sim(22);
+    s.step(1.0f / 60.0f, 0.0f);
+    const KiteSim::Gust first = s.gusts().peek(0);
+    const KiteSim::Gust second = s.gusts().peek(1);
+    run(s, s.time_to_next_gust() + 0.05f);                   // wait for the first arrival
+    CHECK(s.gusts_arrived() == 1 && s.gust_active());
+    CHECK(s.active_gust().dir == first.dir && s.active_gust().strength == first.strength);
+    CHECK(s.gusts().peek(0).dir == second.dir && s.gusts().peek(0).strength == second.strength);  // FIFO
+    CHECK(s.gusts().size() >= KiteSim::kGustLookahead);       // refilled at the back
+    run(s, KiteSim::kGustDuration + 0.1f);
+    CHECK(!s.gust_active());                                 // it blows for 1.5 s, then stops
+}
+
+static void test_gust_pushes_kite() {
+    KiteSim s = make_arena_sim(23);                           // kite parked at (960, 540), speed 0
+    s.step(1.0f / 60.0f, 0.0f);
+    const KiteSim::Gust g = s.gusts().peek(0);
+    run(s, s.time_to_next_gust() + 0.02f);
+    const float x0 = s.state().x;
+    run(s, 1.0f);                                            // inside the 1.5 s gust
+    const float moved = s.state().x - x0;
+    CHECK(moved * g.dir > 0.0f);                             // pushed the way the gust blows
+    CHECK(std::fabs(moved) > g.strength * 0.9f && std::fabs(moved) < g.strength * 1.1f);  // ~strength px/s
+    run(s, 1.0f);                                            // gust over
+    const float x1 = s.state().x;
+    run(s, 0.5f);
+    CHECK(near(s.state().x, x1, 0.01f));                     // no push between gusts
+}
+
+static void test_gusts_deterministic_and_reset() {
+    KiteSim a = make_arena_sim(24), b = make_arena_sim(24);
+    run(a, 12.0f); run(b, 12.0f);
+    CHECK(a.gusts_arrived() == b.gusts_arrived() && a.gusts_arrived() >= 1);
+    CHECK(a.state().x == b.state().x && a.time_to_next_gust() == b.time_to_next_gust());
+    a.reset(960.0f, 540.0f, 0.0f);
+    CHECK(a.gusts().size() == 0 && a.gusts_arrived() == 0 && !a.gust_active());
+}
+
+// ---------------------------------------------------------------- Rivals (M3 task 3.5)
+
+static KiteSim make_rival_sim(std::uint32_t seed) {
+    KiteSim s = make_arena_sim(seed);                        // kite parked at (960, 540)
+    s.set_rivals_enabled(true);
+    return s;
+}
+
+static void test_rivals_arrive_over_time() {
+    KiteSim off = make_arena_sim(31);                        // rivals are off unless the game turns them on
+    run(off, 5.0f);
+    CHECK(off.rivals().size() == 0);
+
+    // the schedule: 0, then 1 after a calm start, 2 at 45 s, 3 at 90 s, never more
+    CHECK(KiteSim::rivals_wanted(KiteSim::kRivalFirstAt - 0.1f) == 0);
+    CHECK(KiteSim::rivals_wanted(KiteSim::kRivalFirstAt + 0.1f) == 1);
+    CHECK(KiteSim::rivals_wanted(KiteSim::kRivalSecondAt + 0.1f) == 2);
+    CHECK(KiteSim::rivals_wanted(KiteSim::kRivalThirdAt + 0.1f) == KiteSim::kMaxRivals);
+    CHECK(KiteSim::rivals_wanted(1000.0f) == KiteSim::kMaxRivals);
+
+    // and the live sim follows it
+    KiteSim s = make_rival_sim(31);
+    run(s, KiteSim::kRivalFirstAt - 0.2f);
+    CHECK(s.rivals().size() == 0);                           // a calm start
+    run(s, 0.4f);
+    CHECK(s.rivals().size() == 1);
+    bool capped = true;
+    for (int i = 0; i < 120 * 60; ++i) {                     // even if the kite gets knocked out, never more than 3
+        s.step(1.0f / 60.0f, 0.0f);
+        capped = capped && s.rivals().size() <= KiteSim::kMaxRivals;
+    }
+    CHECK(capped);
+}
+
+static void test_rival_prefers_decoy() {
+    KiteSim s = make_rival_sim(32);
+    for (int i = 0; i < 2; ++i) s.add_ribbon(1);
+    s.snip();                                                // one decoy right next to the kite
+    s.spawn_rival(500.0f, 200.0f, 90.0f);                    // about as far from the decoy as from the kite
+    s.step(1.0f / 60.0f, 0.0f);
+    CHECK(s.rivals().get(0).target_kind == KiteSim::kTargetDecoy);   // cost = distance / 3 beats distance / 1
+}
+
+static void test_rivals_spread_over_decoys() {
+    KiteSim s = make_rival_sim(33);
+    for (int i = 0; i < 2; ++i) s.add_ribbon(1);
+    s.snip();                                                // exactly one decoy
+    s.spawn_rival(500.0f, 200.0f, 90.0f);
+    s.spawn_rival(1400.0f, 200.0f, 270.0f);
+    s.step(1.0f / 60.0f, 0.0f);
+    const int a = s.rivals().get(0).target_kind, b = s.rivals().get(1).target_kind;
+    CHECK(a != b);                                           // one takes the bait, the next-best (heap pop) is the kite
+    CHECK(a == KiteSim::kTargetDecoy || b == KiteSim::kTargetDecoy);
+}
+
+static void test_rival_eats_decoy() {
+    KiteSim s = make_rival_sim(34);
+    for (int i = 0; i < 2; ++i) s.add_ribbon(1);
+    s.snip();
+    const KiteSim::Floating d = s.decoys().get(0);
+    s.spawn_rival(d.x, d.y, 0.0f);                           // right on the bait
+    s.step(1.0f / 60.0f, 0.0f);
+    CHECK(s.decoys().size() == 0);                           // eaten
+    CHECK(s.rivals().get(0).pause > 0.0f);                   // and busy chewing for a moment
+    const float rx = s.rivals().get(0).x;
+    run(s, 1.0f);
+    CHECK(near(s.rivals().get(0).x, rx, 0.01f));             // does not move while paused
+}
+
+static void test_rival_hits_cost_hearts() {
+    KiteSim s = make_rival_sim(35);
+    CHECK(s.hearts() == KiteSim::kHearts && !s.game_over());
+    s.spawn_rival(960.0f, 540.0f, 0.0f);                     // right on the kite
+    s.step(1.0f / 60.0f, 0.0f);
+    CHECK(s.hearts() == KiteSim::kHearts - 1 && s.invulnerable());
+    s.step(1.0f / 60.0f, 0.0f);
+    CHECK(s.hearts() == KiteSim::kHearts - 1);               // no double hit while flashing
+
+    for (int k = 0; k < 2; ++k) {                            // two more hits after the safe time
+        s.clear_rivals();                                    // only the new rival can hit
+        run(s, KiteSim::kInvulnTime + 0.1f);
+        CHECK(s.hearts() == KiteSim::kHearts - 1 - k);       // nothing hit during the wait
+        s.spawn_rival(s.state().x, s.state().y, 0.0f);
+        s.step(1.0f / 60.0f, 0.0f);
+        CHECK(s.hearts() == KiteSim::kHearts - 2 - k);       // this rival cost exactly one heart
+    }
+    CHECK(s.hearts() == 0 && s.game_over());
+    const float x = s.state().x;
+    const int score = s.score();
+    s.set_speed(300.0f);
+    run(s, 1.0f);
+    CHECK(s.state().x == x && s.score() == score);           // game over: nothing moves
+}
+
+static void test_safe_time_after_hit() {
+    // two rivals touch the kite in the same step: the safe time means one heart, not two
+    KiteSim s = make_rival_sim(38);
+    s.spawn_rival(960.0f, 540.0f, 0.0f);
+    s.spawn_rival(962.0f, 538.0f, 90.0f);
+    s.step(1.0f / 60.0f, 0.0f);
+    CHECK(s.hearts() == KiteSim::kHearts - 1);
+}
+
+static void test_rival_cuts_tail() {
+    KiteSim s = make_rival_sim(36);
+    s.set_speed(150.0f);
+    for (int i = 0; i < 6; ++i) s.add_ribbon(1);
+    run(s, 1.5f);                                            // stretch the tail out behind the kite
+    const Tail::Node* r3 = s.tail().node_at(3);
+    s.spawn_rival(r3->data.x, r3->data.y, 90.0f);
+    s.step(1.0f / 60.0f, 0.0f);
+    CHECK(s.tail().length() == 4);                           // cut right after the touched ribbon
+    CHECK(s.decoys().size() == 2);
+    CHECK(s.hearts() == KiteSim::kHearts);                   // a tail hit does not cost a heart
+}
+
+static void test_rivals_reset_and_deterministic() {
+    KiteSim a = make_rival_sim(37), b = make_rival_sim(37);
+    a.set_speed(260.0f); b.set_speed(260.0f);
+    run(a, 20.0f); run(b, 20.0f);
+    CHECK(a.rivals().size() == b.rivals().size() && a.rivals().size() >= 1);
+    CHECK(a.rivals().get(0).x == b.rivals().get(0).x && a.hearts() == b.hearts());
+    a.reset(960.0f, 540.0f, 0.0f);
+    CHECK(a.rivals().size() == 0 && a.hearts() == KiteSim::kHearts && !a.game_over() && !a.invulnerable());
+}
+
+// ---------------------------------------------------------------- Demo + telemetry (M3 task 3.6)
+
+static void test_demo_setup() {
+    KiteSim s = make_rival_sim(41);
+    s.add_ribbon(1);
+    s.demo_setup();                                          // F2: the class demo's starting state
+    CHECK(s.tail().length() == KiteSim::kDemoRibbons);
+    CHECK(s.rivals().size() == 2);
+    CHECK(near(s.effective_turn_speed_deg(), 220.0f * Tail::kMinTurnFactor));   // heavy and sluggish
+    CHECK(s.hearts() == KiteSim::kHearts && !s.game_over());
+    CHECK(s.snip() == KiteSim::kDemoRibbons / 2);             // Space drops half...
+    CHECK(s.effective_turn_speed_deg() > 220.0f * Tail::kMinTurnFactor);        // ...and the kite gets nimble
+}
+
+static void test_live_blocks_match_telemetry() {
+    // F3 shows live_allocations next to what the sim should own: tail nodes plus
+    // one array per non-empty pool. Equal means no leak.
+    const int base = dsa::live_allocations();
+    {
+        KiteSim s = make_rival_sim(42);
+        s.set_speed(220.0f);
+        CHECK(s.expected_live_blocks() == dsa::live_allocations() - base);
+        run(s, 6.0f);
+        for (int i = 0; i < 8; ++i) s.add_ribbon(2);
+        s.snip();
+        run(s, 2.0f);
+        CHECK(s.expected_live_blocks() == dsa::live_allocations() - base);
+    }
+    CHECK(dsa::live_allocations() == base);
+}
+
+static void test_heap_picks_counted() {
+    KiteSim s = make_rival_sim(43);
+    CHECK(s.heap_picks() == 0);
+    s.spawn_rival(500.0f, 200.0f, 90.0f);
+    s.step(1.0f / 60.0f, 0.0f);
+    CHECK(s.heap_picks() == 1);                              // one MinHeap build + pop per retarget
+    run(s, 1.0f);
+    CHECK(s.heap_picks() >= 4);                              // every 0.25 s
+}
+
+// ---------------------------------------------------------------- Determinism (M3 task 3.7)
+
+static void play(KiteSim& s) {
+    // a scripted player: weave left and right, catch a ribbon every 2 s (one is
+    // dropped right on the kite), snip every 8 s
+    for (int i = 0; i < 60 * 60; ++i) {
+        if (i % 120 == 0) s.spawn_ribbon(s.state().x, s.state().y, 0.0f, 0.0f, 1 + (i / 120) % 3);
+        const float steer = (i % 240 < 120) ? 0.7f : -0.7f;
+        s.step(1.0f / 60.0f, steer);
+        if (i % 480 == 479) s.snip();
+    }
+}
+
+static void test_same_seed_same_game() {
+    KiteSim a = make_rival_sim(44), b = make_rival_sim(44), c = make_rival_sim(45);
+    a.set_speed(260.0f); b.set_speed(260.0f); c.set_speed(260.0f);
+    play(a); play(b); play(c);
+    CHECK(a.rivals().size() >= 1 && a.heap_picks() > 0);     // the game really had rivals...
+    CHECK(a.snips() > 0 && a.score() > 0);                   // ...catches and snips in it
+    CHECK(a.score() == b.score() && a.hearts() == b.hearts() && a.snips() == b.snips());
+    CHECK(a.tail().length() == b.tail().length() && a.state().x == b.state().x && a.state().y == b.state().y);
+    CHECK(a.score() != c.score() || a.state().x != c.state().x);   // another seed is another game
+}
+
+// ---------------------------------------------------------------- Review fixes (M3)
+
+// One clean hit: only this rival is in the sky, it starts on the kite.
+static void hit_once(KiteSim& s) {
+    s.clear_rivals();
+    s.spawn_rival(s.state().x, s.state().y, 0.0f);
+    s.step(1.0f / 60.0f, 0.0f);
+    s.clear_rivals();                                        // it must not hit again later
+}
+
+static void test_game_over_freezes_snips() {
+    KiteSim s = make_rival_sim(51);
+    for (int k = 0; k < KiteSim::kHearts; ++k) {
+        hit_once(s);
+        run(s, KiteSim::kInvulnTime + 0.1f);
+        s.clear_rivals();
+    }
+    CHECK(s.game_over() && s.hearts() == 0);
+    for (int i = 0; i < 6; ++i) s.add_ribbon(1);             // a full tail to (not) snip
+    const int len = s.tail().length(), snips = s.snips(), decoys = s.decoys().size();
+    CHECK(len == 6);
+    CHECK(s.snip() == 0);                                    // Space does nothing once it is over
+    CHECK(s.snip_at(0) == 0);                                // nor does a click
+    CHECK(s.tail().length() == len && s.snips() == snips && s.decoys().size() == decoys);
+}
+
+static void test_game_over_stops_collisions() {
+    // the last heart goes; a second rival in the same step must not also cut the tail
+    KiteSim s = make_rival_sim(52);
+    s.set_speed(150.0f);
+    for (int i = 0; i < 6; ++i) s.add_ribbon(1);
+    for (int k = 0; k < KiteSim::kHearts - 1; ++k) {         // down to one heart
+        hit_once(s);
+        run(s, KiteSim::kInvulnTime + 0.1f);
+        s.clear_rivals();
+    }
+    CHECK(s.hearts() == 1 && !s.game_over() && s.tail().length() == 6);
+    // the killing rival first, then a tail-cutter, both in the same step
+    const int len = s.tail().length();
+    const Tail::Node* r3 = s.tail().node_at(3);
+    CHECK(r3 != nullptr);
+    s.clear_rivals();
+    s.spawn_rival(s.state().x, s.state().y, 0.0f);           // takes the last heart
+    s.spawn_rival(r3->data.x, r3->data.y, 90.0f);            // would cut the tail in the same loop
+    s.step(1.0f / 60.0f, 0.0f);
+    CHECK(s.game_over());
+    CHECK(s.tail().length() == len);                         // the round froze before the cut
+}
+
+static void test_rivals_repick_when_decoy_falls_out() {
+    // a short sky so decoys fall out fast; the only rival is far away and cannot eat them
+    KiteSim s = make_sim(0.0f, 220.0f);
+    s.set_arena(1920.0f, 620.0f);
+    s.reset(960.0f, 560.0f, 0.0f);
+    s.set_seed(53);
+    s.set_rivals_enabled(true);
+    for (int i = 0; i < 6; ++i) s.add_ribbon(1);
+    s.snip();                                                // 3 decoys, each with its own fall speed
+    s.spawn_rival(100.0f, 100.0f, 90.0f);
+    s.step(1.0f / 60.0f, 0.0f);
+    bool every_removal_repicked = true;
+    int removals = 0;
+    for (int i = 0; i < 120 && s.decoys().size() > 0; ++i) {
+        const int decoys = s.decoys().size(), picks = s.heap_picks();
+        s.step(1.0f / 60.0f, 0.0f);
+        if (s.decoys().size() < decoys) {
+            removals++;
+            every_removal_repicked = every_removal_repicked && s.heap_picks() > picks;
+        }
+    }
+    CHECK(removals >= 1 && s.decoys().size() == 0);
+    CHECK(every_removal_repicked);                           // slots moved, so the rival re-picked at once
+}
+
+static void test_long_step_handles_every_gust() {
+    KiteSim s = make_arena_sim(61);
+    s.step(1.0f / 60.0f, 0.0f);
+    const float wait = s.time_to_next_gust() + 2.0f * KiteSim::kGustGapMax + 0.1f;
+    s.step(wait, 0.0f);                                      // one huge frame (a stall)
+    CHECK(s.gusts_arrived() >= 3);                           // every gust due in that time arrived
+    CHECK(s.time_to_next_gust() > 0.0f);                     // and the countdown is in the future again
+    CHECK(s.gusts().size() >= KiteSim::kGustLookahead);
+}
+
+static void test_reset_mid_gust_clears_it() {
+    KiteSim s = make_arena_sim(62);
+    s.step(1.0f / 60.0f, 0.0f);
+    run(s, s.time_to_next_gust() + 0.1f);
+    CHECK(s.gust_active());
+    s.reset(960.0f, 540.0f, 0.0f);
+    const KiteSim::Gust fresh;
+    CHECK(!s.gust_active());
+    CHECK(s.active_gust().dir == fresh.dir && s.active_gust().strength == fresh.strength);  // nothing stale left
+}
+
+static void test_gust_tier() {
+    // the 120..220 strength band split into thirds: 1, 2 or 3 chevrons on the HUD
+    CHECK(KiteSim::gust_tier(KiteSim::kGustMin) == 1);
+    CHECK(KiteSim::gust_tier(150.0f) == 1);
+    CHECK(KiteSim::gust_tier(160.0f) == 2);
+    CHECK(KiteSim::gust_tier(190.0f) == 3);
+    CHECK(KiteSim::gust_tier(KiteSim::kGustMax) == 3);
+    CHECK(KiteSim::gust_tier(5.0f) == 1 && KiteSim::gust_tier(999.0f) == 3);   // clamped
+}
+
+static void test_demo_is_a_clean_start() {
+    // pressed late in a messy round: past 90 s, decoys falling, a score, maybe game over
+    KiteSim s = make_rival_sim(63);
+    s.set_speed(260.0f);
+    for (int i = 0; i < 6; ++i) s.add_ribbon(2);
+    s.snip();
+    run(s, 95.0f);
+    s.demo_setup();
+    CHECK(s.decoys().size() == 0 && s.floating().size() == 0);   // no leftover bait or sky ribbons
+    CHECK(s.score() == 0 && s.snips() == 0);
+    CHECK(s.tail().length() == KiteSim::kDemoRibbons && !s.game_over());
+    s.step(1.0f / 60.0f, 0.0f);
+    CHECK(s.rivals().size() == 2);                           // the schedule does not add a third
+}
+
 int main() {    test_flight();
     test_steering();
     test_steer_toward();
@@ -691,6 +1060,29 @@ int main() {    test_flight();
     test_decoys_fall_and_clear();
     test_decoy_pool_capped();
     test_snip_first_and_after_catch();
+    test_gust_forecast_fills();
+    test_gusts_arrive_in_order();
+    test_gust_pushes_kite();
+    test_gusts_deterministic_and_reset();
+    test_rivals_arrive_over_time();
+    test_rival_prefers_decoy();
+    test_rivals_spread_over_decoys();
+    test_rival_eats_decoy();
+    test_rival_hits_cost_hearts();
+    test_safe_time_after_hit();
+    test_rival_cuts_tail();
+    test_rivals_reset_and_deterministic();
+    test_demo_setup();
+    test_live_blocks_match_telemetry();
+    test_heap_picks_counted();
+    test_same_seed_same_game();
+    test_game_over_freezes_snips();
+    test_game_over_stops_collisions();
+    test_rivals_repick_when_decoy_falls_out();
+    test_long_step_handles_every_gust();
+    test_reset_mid_gust_clears_it();
+    test_gust_tier();
+    test_demo_is_a_clean_start();
     // Leak check: KiteSim owns the tail LinkedList (later also the gust Queue and pools),
     // so every node the tests made must be freed by now.
     CHECK(dsa::live_allocations() == 0);

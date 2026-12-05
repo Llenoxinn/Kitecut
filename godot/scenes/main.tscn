@@ -1,6 +1,15 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
+[ext_resource type="Script" path="res://scripts/gust_strip.gd" id="2_gust"]
+[ext_resource type="Script" path="res://scripts/hearts.gd" id="3_hearts"]
+[ext_resource type="Shader" path="res://shaders/screen_tint.gdshader" id="4_tint"]
+[ext_resource type="Script" path="res://scripts/score_hud.gd" id="5_score"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_tint"]
+shader = ExtResource("4_tint")
+shader_parameter/intensity = 0.0
+shader_parameter/calm_mode = 0.0
 
 [node name="Main" type="Node2D"]
 script = ExtResource("1_main")
@@ -11,12 +20,119 @@ script = ExtResource("1_main")
 
 [node name="HUD" type="CanvasLayer" parent="."]
 
-[node name="Score" type="Label" parent="HUD"]
-offset_left = 40.0
-offset_top = 28.0
-offset_right = 640.0
-offset_bottom = 110.0
+[node name="TintRect" type="ColorRect" parent="HUD"]
+material = SubResource("ShaderMaterial_tint")
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
 mouse_filter = 2
-theme_override_constants/outline_size = 18
-theme_override_font_sizes/font_size = 60
-text = "SCORE  0"
+
+[node name="HUDRoot" type="Control" parent="HUD"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Margin" type="MarginContainer" parent="HUD/HUDRoot"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 28
+theme_override_constants/margin_top = 20
+theme_override_constants/margin_right = 28
+theme_override_constants/margin_bottom = 24
+
+[node name="TopBar" type="HBoxContainer" parent="HUD/HUDRoot/Margin"]
+layout_mode = 2
+size_flags_vertical = 0
+mouse_filter = 2
+
+[node name="ScoreHud" type="Control" parent="HUD/HUDRoot/Margin/TopBar"]
+layout_mode = 2
+size_flags_horizontal = 0
+size_flags_vertical = 0
+mouse_filter = 2
+script = ExtResource("5_score")
+
+[node name="Spacer" type="Control" parent="HUD/HUDRoot/Margin/TopBar"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="RightColumn" type="VBoxContainer" parent="HUD/HUDRoot/Margin/TopBar"]
+layout_mode = 2
+size_flags_horizontal = 8
+size_flags_vertical = 0
+mouse_filter = 2
+theme_override_constants/separation = 14
+
+[node name="Hearts" type="Control" parent="HUD/HUDRoot/Margin/TopBar/RightColumn"]
+layout_mode = 2
+size_flags_horizontal = 8
+mouse_filter = 2
+script = ExtResource("3_hearts")
+
+[node name="GustStrip" type="Control" parent="HUD/HUDRoot/Margin/TopBar/RightColumn"]
+layout_mode = 2
+size_flags_horizontal = 8
+mouse_filter = 2
+script = ExtResource("2_gust")
+
+[node name="BottomBar" type="HBoxContainer" parent="HUD/HUDRoot/Margin"]
+layout_mode = 2
+size_flags_vertical = 8
+mouse_filter = 2
+
+[node name="TelemetryPanel" type="PanelContainer" parent="HUD/HUDRoot/Margin/BottomBar"]
+visible = false
+layout_mode = 2
+size_flags_horizontal = 0
+size_flags_vertical = 8
+mouse_filter = 2
+
+[node name="Telemetry" type="Label" parent="HUD/HUDRoot/Margin/BottomBar/TelemetryPanel"]
+layout_mode = 2
+mouse_filter = 2
+text = "telemetry"
+
+[node name="GameOverCenter" type="CenterContainer" parent="HUD/HUDRoot"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="GameOverCard" type="PanelContainer" parent="HUD/HUDRoot/GameOverCenter"]
+visible = false
+layout_mode = 2
+
+[node name="VBox" type="VBoxContainer" parent="HUD/HUDRoot/GameOverCenter/GameOverCard"]
+layout_mode = 2
+theme_override_constants/separation = 18
+
+[node name="Title" type="Label" parent="HUD/HUDRoot/GameOverCenter/GameOverCard/VBox"]
+layout_mode = 2
+text = "GAME OVER!"
+horizontal_alignment = 1
+
+[node name="ScoreLine" type="Label" parent="HUD/HUDRoot/GameOverCenter/GameOverCard/VBox"]
+layout_mode = 2
+text = "FINAL SCORE  0"
+horizontal_alignment = 1
+
+[node name="RestartButton" type="Button" parent="HUD/HUDRoot/GameOverCenter/GameOverCard/VBox"]
+layout_mode = 2
+size_flags_horizontal = 4
+text = "FLY AGAIN (R)"

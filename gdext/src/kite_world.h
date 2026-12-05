@@ -6,6 +6,7 @@
 
 #include <godot_cpp/classes/node.hpp>
 #include <godot_cpp/variant/packed_float32_array.hpp>
+#include <godot_cpp/variant/dictionary.hpp>
 #include <godot_cpp/variant/vector2.hpp>
 
 #include <cmath>
@@ -36,6 +37,24 @@ public:
     int snip();                           // Space: cut after the middle ribbon
     int snip_at_point(godot::Vector2 p);  // click: cut after the tail ribbon under p (if any)
 
+    // Gust HUD data: [time_to_next, active(0/1), active_dir, dir0, tier0, dir1, tier1, dir2, tier2]
+    // (tier = 1..3 strength chevrons, computed in C++ by KiteSim::gust_tier)
+    // (the next 3 gusts, front first; fewer pairs if fewer are queued).
+    godot::PackedFloat32Array get_gust_forecast() const;
+
+    // Rivals and hearts. step() emits hit_taken(hearts) when a heart is lost and
+    // game_over(score) once when the last one goes.
+    void set_rivals_enabled(bool on);
+    int get_hearts() const;
+    bool is_invulnerable() const;
+    bool is_game_over() const;
+
+    // F2: the class demo's starting state (14-ribbon tail, 2 rivals, full hearts).
+    void demo_setup();
+    // F3: live data-structure numbers, e.g. tail_length, sky_capacity, gusts_queued,
+    // heap_picks, live_blocks vs expected_blocks (equal = no leaks).
+    godot::Dictionary get_telemetry() const;
+
     void set_arena(float w, float h);
     void set_seed(int seed);
     int get_score() const;
@@ -45,6 +64,7 @@ public:
     //   kind 1 = tail ribbon     (id = index from the kite, angle = toward the one ahead, state = points)
     //   kind 2 = sky ribbon      (id = pool slot, angle 0, state = points)
     //   kind 3 = falling decoy   (id = pool slot, angle 0, state = points)
+    //   kind 4 = rival kite      (id = slot, angle = heading, state = 1 while paused/chewing)
     godot::PackedFloat32Array get_snapshot() const;
 
     void set_speed(float p_speed);
