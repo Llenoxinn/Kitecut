@@ -892,8 +892,10 @@ static void test_heap_picks_counted() {
 // ---------------------------------------------------------------- Determinism (M3 task 3.7)
 
 static void play(KiteSim& s) {
-    // a scripted player: weave left and right, snip every 8 s
+    // a scripted player: weave left and right, catch a ribbon every 2 s (one is
+    // dropped right on the kite), snip every 8 s
     for (int i = 0; i < 60 * 60; ++i) {
+        if (i % 120 == 0) s.spawn_ribbon(s.state().x, s.state().y, 0.0f, 0.0f, 1 + (i / 120) % 3);
         const float steer = (i % 240 < 120) ? 0.7f : -0.7f;
         s.step(1.0f / 60.0f, steer);
         if (i % 480 == 479) s.snip();
@@ -904,6 +906,8 @@ static void test_same_seed_same_game() {
     KiteSim a = make_rival_sim(44), b = make_rival_sim(44), c = make_rival_sim(45);
     a.set_speed(260.0f); b.set_speed(260.0f); c.set_speed(260.0f);
     play(a); play(b); play(c);
+    CHECK(a.rivals().size() >= 1 && a.heap_picks() > 0);     // the game really had rivals...
+    CHECK(a.snips() > 0 && a.score() > 0);                   // ...catches and snips in it
     CHECK(a.score() == b.score() && a.hearts() == b.hearts() && a.snips() == b.snips());
     CHECK(a.tail().length() == b.tail().length() && a.state().x == b.state().x && a.state().y == b.state().y);
     CHECK(a.score() != c.score() || a.state().x != c.state().x);   // another seed is another game
