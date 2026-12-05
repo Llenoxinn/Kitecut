@@ -6,6 +6,7 @@
 
 #include <godot_cpp/classes/node.hpp>
 #include <godot_cpp/variant/packed_float32_array.hpp>
+#include <godot_cpp/variant/dictionary.hpp>
 #include <godot_cpp/variant/vector2.hpp>
 
 #include <cmath>
@@ -46,6 +47,12 @@ public:
     int get_hearts() const;
     bool is_invulnerable() const;
     bool is_game_over() const;
+
+    // F2: the class demo's starting state (14-ribbon tail, 2 rivals, full hearts).
+    void demo_setup();
+    // F3: live data-structure numbers, e.g. tail_length, sky_capacity, gusts_queued,
+    // heap_picks, live_blocks vs expected_blocks (equal = no leaks).
+    godot::Dictionary get_telemetry() const;
 
     void set_arena(float w, float h);
     void set_seed(int seed);

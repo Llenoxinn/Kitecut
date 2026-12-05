@@ -4,6 +4,8 @@
 
 #include <cstdint>
 
+#include "dsa/Live.hpp"
+
 using namespace godot;
 
 KiteWorld::KiteWorld() {
@@ -24,6 +26,8 @@ void KiteWorld::_bind_methods() {
     ClassDB::bind_method(D_METHOD("get_hearts"), &KiteWorld::get_hearts);
     ClassDB::bind_method(D_METHOD("is_invulnerable"), &KiteWorld::is_invulnerable);
     ClassDB::bind_method(D_METHOD("is_game_over"), &KiteWorld::is_game_over);
+    ClassDB::bind_method(D_METHOD("demo_setup"), &KiteWorld::demo_setup);
+    ClassDB::bind_method(D_METHOD("get_telemetry"), &KiteWorld::get_telemetry);
     ClassDB::bind_method(D_METHOD("set_arena", "w", "h"), &KiteWorld::set_arena);
     ClassDB::bind_method(D_METHOD("set_seed", "seed"), &KiteWorld::set_seed);
     ClassDB::bind_method(D_METHOD("get_score"), &KiteWorld::get_score);
@@ -119,6 +123,29 @@ bool KiteWorld::is_invulnerable() const {
 
 bool KiteWorld::is_game_over() const {
     return sim_.game_over();
+}
+
+void KiteWorld::demo_setup() {
+    sim_.demo_setup();
+    emit_signal("hit_taken", sim_.hearts());  // hearts are full again: let the HUD know
+}
+
+Dictionary KiteWorld::get_telemetry() const {
+    Dictionary d;
+    d["tail_length"] = sim_.tail().length();
+    d["snips"] = sim_.snips();
+    d["sky_size"] = sim_.floating().size();
+    d["sky_capacity"] = sim_.floating().capacity();
+    d["sky_resizes"] = sim_.floating().resizeCount();
+    d["decoys"] = sim_.decoys().size();
+    d["decoy_capacity"] = sim_.decoys().capacity();
+    d["rivals"] = sim_.rivals().size();
+    d["gusts_queued"] = sim_.gusts().size();
+    d["gusts_arrived"] = sim_.gusts_arrived();
+    d["heap_picks"] = sim_.heap_picks();
+    d["live_blocks"] = dsa::live_allocations();
+    d["expected_blocks"] = sim_.expected_live_blocks();
+    return d;
 }
 
 void KiteWorld::set_arena(float w, float h) {
