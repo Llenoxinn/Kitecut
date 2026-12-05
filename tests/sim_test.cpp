@@ -983,6 +983,16 @@ static void test_rivals_repick_when_decoy_falls_out() {
     CHECK(every_removal_repicked);                           // slots moved, so the rival re-picked at once
 }
 
+static void test_long_step_handles_every_gust() {
+    KiteSim s = make_arena_sim(61);
+    s.step(1.0f / 60.0f, 0.0f);
+    const float wait = s.time_to_next_gust() + 2.0f * KiteSim::kGustGapMax + 0.1f;
+    s.step(wait, 0.0f);                                      // one huge frame (a stall)
+    CHECK(s.gusts_arrived() >= 3);                           // every gust due in that time arrived
+    CHECK(s.time_to_next_gust() > 0.0f);                     // and the countdown is in the future again
+    CHECK(s.gusts().size() >= KiteSim::kGustLookahead);
+}
+
 int main() {    test_flight();
     test_steering();
     test_steer_toward();
@@ -1029,6 +1039,7 @@ int main() {    test_flight();
     test_game_over_freezes_snips();
     test_game_over_stops_collisions();
     test_rivals_repick_when_decoy_falls_out();
+    test_long_step_handles_every_gust();
     // Leak check: KiteSim owns the tail LinkedList (later also the gust Queue and pools),
     // so every node the tests made must be freed by now.
     CHECK(dsa::live_allocations() == 0);

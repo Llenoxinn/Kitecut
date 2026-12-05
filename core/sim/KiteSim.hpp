@@ -88,7 +88,7 @@ private:
         if (active_left_ > 0.0f) active_left_ -= dt;
         while (gusts_.size() < kGustLookahead) gusts_.enqueue(random_gust());
         gust_timer_ -= dt;
-        if (gust_timer_ <= 0.0f) {
+        while (gust_timer_ <= 0.0f) {      // a long step can be due for more than one arrival
             active_ = gusts_.front();     // the front of the line arrives...
             gusts_.dequeue();             // ...and leaves the queue (O(1))
             active_left_ = kGustDuration;
@@ -354,6 +354,9 @@ public:
     int score() const { return score_; }
 
     static constexpr int kGustLookahead = 5;            // gusts always lined up in the queue
+    // The refill loop enqueues until there are kGustLookahead (+1 right after an
+    // arrival); it must stay below the queue's fixed size or enqueue would fail forever.
+    static_assert(kGustLookahead + 1 < Queue<Gust>::MAX, "gust lookahead must fit in the Queue");
     static constexpr float kGustDuration = 1.5f;        // how long one gust blows
     static constexpr float kFirstGustDelay = 4.0f;      // calm start
     static constexpr float kGustGapMin = 3.5f;          // seconds between arrivals
