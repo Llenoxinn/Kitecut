@@ -801,9 +801,12 @@ static void test_rival_hits_cost_hearts() {
     CHECK(s.hearts() == KiteSim::kHearts - 1);               // no double hit while flashing
 
     for (int k = 0; k < 2; ++k) {                            // two more hits after the safe time
+        s.clear_rivals();                                    // only the new rival can hit
         run(s, KiteSim::kInvulnTime + 0.1f);
+        CHECK(s.hearts() == KiteSim::kHearts - 1 - k);       // nothing hit during the wait
         s.spawn_rival(s.state().x, s.state().y, 0.0f);
         s.step(1.0f / 60.0f, 0.0f);
+        CHECK(s.hearts() == KiteSim::kHearts - 2 - k);       // this rival cost exactly one heart
     }
     CHECK(s.hearts() == 0 && s.game_over());
     const float x = s.state().x;
