@@ -59,6 +59,7 @@ jobs:
           run_test tests/dsa_test.cpp dsa_test
           run_test tests/sim_test.cpp sim_test
           run_test tests/dsa_test.cpp dsa_test_release -DNDEBUG
+          run_test tests/sim_test.cpp sim_test_release -DNDEBUG
 
       - name: Check -fno-exceptions compatibility (godot-cpp builds without exceptions)
         run: |
